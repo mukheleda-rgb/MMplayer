@@ -685,6 +685,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var swipeTabsEnabled by remember { mutableStateOf(true) }
     var backgroundMode by remember { mutableStateOf(prefs.getString("background_mode", "per_tab") ?: "per_tab") }
     var globalBackground by remember { mutableStateOf(prefs.getString("global_background", "") ?: "") }
+    var panoramaVerticalPosition by remember { mutableFloatStateOf(prefs.getFloat("panorama_vertical_position", 0.5f).coerceIn(0f, 1f)) }
     var backgroundPickerTab by remember { mutableStateOf("home") }
     val tabKeys = listOf("home", "music", "quran", "lists", "settings")
     val pagerState = rememberPagerState(initialPage = tabKeys.indexOf(if (tab == "playlist") "lists" else tab).coerceAtLeast(0), pageCount = { tabKeys.size })
@@ -838,7 +839,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 ) { page ->
                     val pageKey = tabKeys[page]
                     val activeTab = when { pageKey == "lists" && tab == "playlist" -> "playlist"; pageKey == "home" && tab in listOf("most", "recent") -> tab; else -> pageKey }
-                    val bg = if (backgroundMode == "same" || backgroundMode == "continuous") globalBackground else tabBackgrounds[pageKey].orEmpty()
+                    val bg = if (backgroundMode == "same" || backgroundMode == "panoramic" || backgroundMode == "continuous") globalBackground else tabBackgrounds[pageKey].orEmpty()
                     var sampledGridColor by remember(pageKey) { mutableStateOf<Color?>(null) }
                     LaunchedEffect(bg) {
                         sampledGridColor = if (bg.isBlank()) null else withContext(Dispatchers.IO) {
@@ -874,7 +875,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         else -> if (manual.isEmpty()) pageFiltered else pageFiltered.sortedBy { manual.indexOf(it.id).let { n -> if (n < 0) Int.MAX_VALUE else n } }
                     } }
                     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(th.bg)) {
-                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = if (backgroundMode == "continuous") Modifier.width(maxWidth * tabKeys.size).fillMaxHeight().offset(x = -(maxWidth * page)).blur((tabBlur[pageKey] ?: 0f).dp) else Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
+                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = if (backgroundMode == "panoramic" || backgroundMode == "continuous") Modifier.width(maxWidth * tabKeys.size).fillMaxHeight().offset(x = -(maxWidth * page)).graphicsLayer { translationY = (panoramaVerticalPosition - 0.5f) * size.height * 0.8f }.blur((tabBlur[pageKey] ?: 0f).dp) else Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
                         Box(Modifier.fillMaxSize().background(if (bg.isBlank()) Color.Transparent else Color.Black.copy(alpha = tabDim[pageKey] ?: 0.68f)))
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
@@ -882,11 +883,11 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         "settings" -> {
                             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
                             Text(tr("الإعدادات", "Settings"), color = primaryText, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 12.dp))
-                            SettingsCategoryCard(tr("المظهر واللغة", "Appearance & language"), tr("اختيار اللغة ولون التطبيق والثيم", "Choose language, app color and theme"), Icons.Rounded.Palette, th) { settingsSection = "appearance" }
-                            SettingsCategoryCard(tr("عرض المكتبة", "Library display"), tr("قائمة أو شبكة، وشكل الأغلفة", "List or grid, and artwork shape"), Icons.Rounded.GridView, th) { settingsSection = "library" }
-                            SettingsCategoryCard(tr("الخلفيات والمؤثرات", "Backgrounds & effects"), tr("صورة مستقلة لكل واجهة مع التحكم بالتعتيم والتمويه", "Separate image per tab with dim and blur controls"), Icons.Rounded.Wallpaper, th) { settingsSection = "backgrounds" }
-                            SettingsCategoryCard(tr("الصوت والتشغيل", "Audio & playback"), tr("الموازن الصوتي والتكرار والتشغيل العشوائي", "Equalizer, repeat and shuffle"), Icons.Rounded.Equalizer, th) { settingsSection = "playback" }
-                            SettingsCategoryCard(tr("مكتبة الصوت", "Audio library"), tr("تحديث وفحص ملفات الصوت في الهاتف", "Refresh and scan audio files on your phone"), Icons.Rounded.LibraryMusic, th) { refresh() }
+                            SettingsCategoryCard(tr("المظهر واللغة", "Appearance & language"), tr("اختيار اللغة ولون التطبيق والثيم", "Choose language, app color and theme"), Icons.Rounded.Palette, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { settingsSection = "appearance" }
+                            SettingsCategoryCard(tr("عرض المكتبة", "Library display"), tr("قائمة أو شبكة، وشكل الأغلفة", "List or grid, and artwork shape"), Icons.Rounded.GridView, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { settingsSection = "library" }
+                            SettingsCategoryCard(tr("الخلفيات والمؤثرات", "Backgrounds & effects"), tr("خلفية لكل تبويب أو خلفية مشتركة أو بانورامية", "Per-tab, shared or panoramic backgrounds"), Icons.Rounded.Wallpaper, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { settingsSection = "backgrounds" }
+                            SettingsCategoryCard(tr("الصوت والتشغيل", "Audio & playback"), tr("الموازن الصوتي والتكرار والتشغيل العشوائي", "Equalizer, repeat and shuffle"), Icons.Rounded.Equalizer, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { settingsSection = "playback" }
+                            SettingsCategoryCard(tr("مكتبة الصوت", "Audio library"), tr("تحديث وفحص ملفات الصوت في الهاتف", "Refresh and scan audio files on your phone"), Icons.Rounded.LibraryMusic, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { refresh() }
                             }
                         }
                         "lists" -> {
@@ -1053,21 +1054,21 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("الموسيقى", "Music"), visibleTracks.count { !it.quran }.toString(), Icons.Rounded.MusicNote, visibleTracks.filter { !it.quran }.take(3), Modifier.weight(1f), th) { tab = "music" }
-                                    HomeDashboardTile(tr("القرآن", "Quran"), visibleTracks.count { it.quran }.toString(), Icons.Rounded.MenuBook, visibleTracks.filter { it.quran }.take(3), Modifier.weight(1f), th) { tab = "quran" }
+                                    HomeDashboardTile(tr("الموسيقى", "Music"), visibleTracks.count { !it.quran }.toString(), Icons.Rounded.MusicNote, visibleTracks.filter { !it.quran }.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { tab = "music" }
+                                    HomeDashboardTile(tr("القرآن", "Quran"), visibleTracks.count { it.quran }.toString(), Icons.Rounded.MenuBook, visibleTracks.filter { it.quran }.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { tab = "quran" }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th) { tab = "most" }
-                                    HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th) { tab = "recent" }
+                                    HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { tab = "most" }
+                                    HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { tab = "recent" }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("المفضلة", "Favorites"), favorites.size.toString(), Icons.Rounded.Favorite, favorites.take(3), Modifier.weight(1f), th) {
+                                    HomeDashboardTile(tr("المفضلة", "Favorites"), favorites.size.toString(), Icons.Rounded.Favorite, favorites.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) {
                                         favoritesOnly = true
                                         tab = "music"
                                     }
-                                    HomeDashboardTile(tr("مزيجك الذكي", "Smart mix"), smartMix.size.toString(), Icons.Rounded.AutoAwesome, smartMix.take(3), Modifier.weight(1f), th) {
+                                    HomeDashboardTile(tr("مزيجك الذكي", "Smart mix"), smartMix.size.toString(), Icons.Rounded.AutoAwesome, smartMix.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) {
                                         if (smartMix.isNotEmpty()) play(smartMix.first(), smartMix)
                                         else Toast.makeText(ctx, tr("أضف ملفات موسيقية أولاً", "Add music files first"), Toast.LENGTH_SHORT).show()
                                     }
@@ -1087,12 +1088,12 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     }
                                 }
                             Text(tr("الأكثر تشغيلًا", "Most played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                            HomeTrackStrip(popular, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
+                            HomeTrackStrip(popular, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
                             Text(tr("المضاف حديثاً", "Recently added"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                            HomeTrackStrip(recent, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
+                            HomeTrackStrip(recent, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
                             if (recentlyPlayed.isNotEmpty()) {
                                 Text(tr("استمع إليها مجدداً", "Recently played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                                HomeTrackStrip(recentlyPlayed, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
+                                HomeTrackStrip(recentlyPlayed, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
                             }
                             }
                         }
@@ -1357,7 +1358,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                         "backgrounds" -> {
                             Text(tr("طريقة تطبيق الخلفية", "Background layout"), color = th.accent, fontWeight = FontWeight.Bold)
-                            listOf("per_tab" to tr("خلفية مستقلة لكل تبويب", "Separate background per tab"), "same" to tr("صورة واحدة مستقلة في كل تبويب", "Same image separately on every tab"), "continuous" to tr("خلفية ممتدة تتحرك مع التبويبات", "One continuous scrolling background")).forEach { (value, label) ->
+                            listOf("per_tab" to tr("خلفية لكل تبويب", "Background per tab"), "same" to tr("خلفية تطبيق واحد", "One app background"), "panoramic" to tr("خلفية بانورامية", "Panoramic background")).forEach { (value, label) ->
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (backgroundMode == value) th.accent.copy(alpha = .14f) else Color.Transparent).clickable { backgroundMode = value; prefs.edit().putString("background_mode", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(label, color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
                                     if (backgroundMode == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
@@ -1365,10 +1366,17 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             }
                             if (backgroundMode != "per_tab") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (globalBackground.isBlank()) tr("لم يتم اختيار الخلفية الموحدة", "No shared background selected") else tr("تم اختيار الخلفية الموحدة", "Shared background selected"), color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
-                                    TextButton(onClick = { backgroundPickerTab = "global"; backgroundPicker.launch(arrayOf("image/*")) }) { Text(tr("اختيار", "Choose")) }
+                                    Text(if (globalBackground.isBlank()) tr("لم يتم اختيار الخلفية", "No background selected") else tr("تم اختيار الخلفية", "Background selected"), color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                    TextButton(onClick = { backgroundPickerTab = "global"; backgroundPicker.launch(arrayOf("image/*")) }) { Text(tr("اختيار الصورة", "Choose image")) }
                                     if (globalBackground.isNotBlank()) IconButton(onClick = { globalBackground = ""; prefs.edit().remove("global_background").apply() }) { Icon(Icons.Rounded.Delete, null, tint = th.second) }
                                 }
+                            }
+                            if (backgroundMode == "panoramic") {
+                                Text(tr("تحديد موضع القص للصورة البانورامية", "Adjust panoramic image crop"), color = th.accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                                Text(tr("حرّك المؤشر لاختيار الجزء الرأسي من الصورة الذي تريد إظهاره عبر التبويبات. هذا مفيد خصوصاً للصور الطولية.", "Move the slider to choose which vertical part of the image appears across the tabs. Especially useful for portrait images."), color = secondaryText, fontSize = 11.sp)
+                                Text(tr("موضع الصورة", "Image position") + " • " + (panoramaVerticalPosition * 100).roundToInt() + "%", color = primaryText, fontSize = 12.sp)
+                                Slider(value = panoramaVerticalPosition, onValueChange = { panoramaVerticalPosition = it; prefs.edit().putFloat("panorama_vertical_position", it).apply() }, valueRange = 0f..1f)
+                                TextButton(onClick = { panoramaVerticalPosition = 0.5f; prefs.edit().putFloat("panorama_vertical_position", 0.5f).apply() }) { Text(tr("إعادة التوسيط", "Reset crop")) }
                             }
                             Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                             Text(tr("الخلفيات المستقلة لكل تبويب", "Individual tab backgrounds"), color = th.accent, fontWeight = FontWeight.Bold)
@@ -1985,8 +1993,8 @@ private fun Art(t: Track, m: Modifier, th: AppTheme, circular: Boolean = false) 
     }
 }
 @Composable
-private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, th: AppTheme, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = th.panel), shape = RoundedCornerShape(16.dp)) {
+private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, th: AppTheme, cardAlpha: Float = 1f, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = th.panel.copy(alpha = cardAlpha)), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = th.accent, modifier = Modifier.size(28.dp))
             Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
@@ -1999,8 +2007,8 @@ private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx
 }
 
 @Composable
-private fun HomeDashboardTile(title: String, count: String, icon: androidx.compose.ui.graphics.vector.ImageVector, covers: List<Track>, modifier: Modifier, th: AppTheme, click: () -> Unit) {
-    Card(modifier.height(112.dp).clickable { click() }, colors = CardDefaults.cardColors(containerColor = th.panel), shape = RoundedCornerShape(18.dp)) {
+private fun HomeDashboardTile(title: String, count: String, icon: androidx.compose.ui.graphics.vector.ImageVector, covers: List<Track>, modifier: Modifier, th: AppTheme, cardAlpha: Float = 1f, click: () -> Unit) {
+    Card(modifier.height(112.dp).clickable { click() }, colors = CardDefaults.cardColors(containerColor = th.panel.copy(alpha = cardAlpha)), shape = RoundedCornerShape(18.dp)) {
         Box(Modifier.fillMaxSize().padding(12.dp)) {
             Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy((-18).dp)) {
                 covers.take(3).forEachIndexed { index, track ->
@@ -2021,10 +2029,10 @@ private fun HomeDashboardTile(title: String, count: String, icon: androidx.compo
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun HomeTrackStrip(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit) {
+private fun HomeTrackStrip(rows: List<Track>, current: Track?, th: AppTheme, cardAlpha: Float = 1f, play: (Track) -> Unit, menu: (Track) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
         items(rows, key = { it.id }) { t ->
-            Column(Modifier.width(112.dp).clip(RoundedCornerShape(13.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = 0.22f) else th.panel).combinedClickable(onClick = { play(t) }, onLongClick = { menu(t) }).padding(8.dp)) {
+            Column(Modifier.width(112.dp).clip(RoundedCornerShape(13.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = 0.22f) else th.panel.copy(alpha = cardAlpha)).combinedClickable(onClick = { play(t) }, onLongClick = { menu(t) }).padding(8.dp)) {
                 Art(t, Modifier.size(92.dp).align(Alignment.CenterHorizontally), th)
                 Text(t.title, color = th.primaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
                 Text(t.artist, color = th.secondaryText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
