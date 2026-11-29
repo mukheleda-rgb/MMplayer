@@ -688,8 +688,13 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            tabBackgrounds[backgroundPickerTab] = uri.toString()
-            prefs.edit().putString("bg_" + backgroundPickerTab, uri.toString()).apply()
+            if (backgroundPickerTab == "global") {
+                globalBackground = uri.toString()
+                prefs.edit().putString("global_background", uri.toString()).apply()
+            } else {
+                tabBackgrounds[backgroundPickerTab] = uri.toString()
+                prefs.edit().putString("bg_" + backgroundPickerTab, uri.toString()).apply()
+            }
         } catch (_: Exception) { Toast.makeText(ctx, "تعذر حفظ الصورة", Toast.LENGTH_SHORT).show() }
     }
     val folderCounts = remember(tracks) { tracks.groupingBy { it.path.substringBeforeLast('/', "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap() }
@@ -1212,8 +1217,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             "appearance" -> tr("المظهر واللغة", "Appearance & language")
             "library" -> tr("عرض المكتبة", "Library display")
             "backgrounds" -> tr("الخلفيات والمؤثرات", "Backgrounds & effects")
-            "navigation" -> tr("التنقل والحركات", "Navigation & transitions")
-            "player" -> tr("مظهر المشغل والمؤثرات", "Player themes & effects")
             else -> tr("الصوت والتشغيل", "Audio & playback")
         }
         AlertDialog(
