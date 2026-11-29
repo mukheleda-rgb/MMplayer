@@ -709,7 +709,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     val darkMode = when (themeMode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
     val baseTheme = appThemes[themeNo]
     val baseTh = if (darkMode) baseTheme else baseTheme.copy(bg = Color(0xFFF3F5F8), panel = Color.White, second = Color(0xFF596575))
-    val th = baseTh.copy(panel = baseTh.panel.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f))
+    // Card transparency is applied only to media/library cards explicitly; keep navigation, settings, dialogs and other app surfaces opaque.
+    val th = baseTh
     val primaryText = th.primaryText
     val secondaryText = th.secondaryText
     val ar = lang == "ar"
