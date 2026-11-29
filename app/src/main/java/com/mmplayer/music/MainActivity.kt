@@ -1994,6 +1994,28 @@ private fun Art(t: Track, m: Modifier, th: AppTheme, circular: Boolean = false) 
     }
 }
 @Composable
+private fun MiraBrandBackdrop(effect: String, th: AppTheme, glow: Float, modifier: Modifier = Modifier) {
+    if (effect == "off") return
+    val transition = rememberInfiniteTransition(label = "mira-backdrop")
+    val phase by transition.animateFloat(0f, 6.28318f, infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart), label = "mira-phase")
+    Canvas(modifier) {
+        if (effect == "waves" || effect == "aurora") for (wave in 0..3) {
+            val path = androidx.compose.ui.graphics.Path()
+            for (x in 0..size.width.toInt() step 5) {
+                val y = size.height * (0.48f + wave * 0.05f) + sin(x / (28f + wave * 7f) + phase + wave * 0.8f) * size.height * 0.06f
+                if (x == 0) path.moveTo(x.toFloat(), y) else path.lineTo(x.toFloat(), y)
+            }
+            drawPath(path, th.accent.copy(alpha = (0.16f + (3-wave)*0.025f) * glow), style = Stroke(width = 1.5.dp.toPx()))
+        }
+        if (effect == "particles" || effect == "aurora") for (i in 0..26) {
+            val x = (i * 43f + phase * 18f) % size.width
+            val y = size.height * (0.22f + ((i * 17) % 58) / 100f) + sin(phase + i * 0.7f) * 5f
+            drawCircle(th.second.copy(alpha = (0.16f + 0.15f * (0.5f + 0.5f * sin(phase + i))) * glow), (1.2f + (i % 3) * 0.7f).dp.toPx(), Offset(x, y))
+        }
+    }
+}
+
+@Composable
 private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, th: AppTheme, cardAlpha: Float = 1f, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = th.panel.copy(alpha = cardAlpha)), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
