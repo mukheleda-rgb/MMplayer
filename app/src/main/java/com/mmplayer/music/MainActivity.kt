@@ -621,6 +621,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var themeNo by remember { mutableIntStateOf(prefs.getInt("theme", 0).coerceIn(0, 9)) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "dark") ?: "dark") }
     var libraryLayout by remember { mutableStateOf((prefs.getString("library_layout", "grid") ?: "grid").let { if (it == "free") "grid" else it }) }
+    LaunchedEffect(Unit) { if (!prefs.getBoolean("default_cards_layout_v1", false)) { libraryLayout = "grid"; prefs.edit().putString("library_layout", "grid").putBoolean("default_cards_layout_v1", true).apply() } }
     var artworkShape by remember { mutableStateOf(prefs.getString("artwork_shape", "square") ?: "square") }
     var gridCardAlpha by remember { mutableFloatStateOf(prefs.getFloat("grid_card_alpha", 0.78f).coerceIn(0.10f, 1f)) }
     var cardTransparencyEnabled by remember { mutableStateOf(prefs.getBoolean("card_transparency_enabled", false)) }
@@ -658,8 +659,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         if (t.quran) editor.putLong("last_quran_track_id", t.id)
         editor.apply()
     } }
-    var hiddenFoldersMusic by remember { mutableStateOf(runCatching { val a = JSONArray(prefs.getString("hidden_folders_music", "[]") ?: "[]"); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrDefault(emptySet())) }
-    var hiddenFoldersQuran by remember { mutableStateOf(runCatching { val a = JSONArray(prefs.getString("hidden_folders_quran", "[]") ?: "[]"); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrDefault(emptySet())) }
+    var hiddenFoldersMusic by remember { mutableStateOf(runCatching { val a = JSONArray(prefs.getString("hidden_folders_music", prefs.getString("hidden_folders", "[]")) ?: "[]"); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrDefault(emptySet())) }
+    var hiddenFoldersQuran by remember { mutableStateOf(runCatching { val a = JSONArray(prefs.getString("hidden_folders_quran", prefs.getString("hidden_folders", "[]")) ?: "[]"); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrDefault(emptySet())) }
     var showFoldersDialog by remember { mutableStateOf(false) }
     var folderDialogTab by remember { mutableStateOf("music") }
     var selectedFolder by remember { mutableStateOf("") }
@@ -675,7 +676,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var playerEffect by remember { mutableStateOf(prefs.getString("player_effect", "glow") ?: "glow") }
     var playerTheme by remember { mutableStateOf(prefs.getString("player_theme", "3d") ?: "3d") }
     LaunchedEffect(Unit) { if (!prefs.getBoolean("player_theme_default_3d_v1", false)) { playerTheme = "3d"; prefs.edit().putString("player_theme", "3d").putBoolean("player_theme_default_3d_v1", true).apply() } }
-    val swipeTabsEnabled = true
+    var swipeTabsEnabled by remember { mutableStateOf(true) }
     var backgroundMode by remember { mutableStateOf(prefs.getString("background_mode", "per_tab") ?: "per_tab") }
     var globalBackground by remember { mutableStateOf(prefs.getString("global_background", "") ?: "") }
     var backgroundPickerTab by remember { mutableStateOf("home") }
@@ -802,7 +803,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         else -> sampledGridColor ?: th.panel
                     }
                     // Each page owns its category data while neighbouring pager pages are composed.
-                    val folderSourceTracks = remember(activeTab, tracks) { if (activeTab == "quran") tracks.filter { it.quran } else tracks.filter { !it.quran } }
+                    val folderSourceTracks = remember(activeTab, visibleTracks) { if (activeTab == "quran") visibleTracks.filter { it.quran } else visibleTracks.filter { !it.quran } }
                     val activeFolderCounts = remember(folderSourceTracks) { folderSourceTracks.groupingBy { it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap() }
                     val pageBase = remember(activeTab, visibleTracks, lists, activeList, hiddenFoldersMusic, hiddenFoldersQuran) {
                         val source = when (activeTab) {
@@ -1029,7 +1030,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         if (last != null) Art(last, Modifier.size(54.dp), th) else Icon(Icons.Rounded.History, null, tint = th.accent, modifier = Modifier.size(48.dp))
                                         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                                             Text(tr("آخر ملف تم تشغيله", "Last played"), color = th.accent, fontSize = 11.sp)
-                                            Text(last?.title ?: tr("لم يتم تشغيل ملف بعد", "Nothing played yet"), color = primaryText, maxLines = 1)
+                                            Text(last?.title ?: tr("لم يتم تشغيل ملف بعد", "Nothing played yet"), color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
                                             CurrentPositionLabel(currentPositionMs, last?.id == current?.id, prefs.getLong("last_position_ms", 0L), secondaryText)
                                         }
                                         IconButton(onClick = previous) { Icon(Icons.Rounded.SkipPrevious, null, tint = th.accent) }
@@ -1089,7 +1090,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                                 Art(lastQuran, Modifier.size(46.dp), th)
                                                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                                     Text(tr("متابعة الاستماع", "Continue listening"), color = th.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                                    Text(lastQuran.title, color = primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                                                    Text(lastQuran.title, color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
                                                     Text(lastQuran.artist, color = secondaryText, maxLines = 1, fontSize = 10.sp)
                                                 }
                                                 Icon(Icons.Rounded.PlayCircleFilled, null, tint = th.accent, modifier = Modifier.size(30.dp))
@@ -1415,7 +1416,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         )
     }
     if (showFoldersDialog) {
-        val dialogFolders = if (folderDialogTab == "quran") tracks.filter { it.quran } else tracks.filter { !it.quran }
+        val dialogFolders = if (folderDialogTab == "quran") visibleTracks.filter { it.quran } else visibleTracks.filter { !it.quran }
         val dialogCounts = dialogFolders.groupingBy { it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap()
         val hiddenForDialog = if (folderDialogTab == "quran") hiddenFoldersQuran else hiddenFoldersMusic
         AlertDialog(
