@@ -1013,7 +1013,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     } else {
                                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
                                             items(lists.keys.toList(), key = { it }) { name ->
-                                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(th.panel.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                     val cover = lists[name].orEmpty().firstNotNullOfOrNull { id -> visibleTracks.firstOrNull { it.id == id } }
                                                     if (cover != null) Art(cover, Modifier.size(48.dp), th) else Icon(Icons.Rounded.QueueMusic, null, tint = th.accent)
                                                     Text(name, color = primaryText, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
