@@ -1961,7 +1961,10 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(playerBackground, when (playerTheme) { "3d" -> Color(0xFF202D40); "cinematic" -> Color(0xFF19151D); "vinyl" -> Color(0xFF211B30); else -> playerBackground }, Color(0xFF080A10)))).pointerInput(track.id) {
+    Column(Modifier.fillMaxSize()
+        .background(Brush.verticalGradient(listOf(playerBackground, when (playerTheme) { "3d" -> Color(0xFF202D40); "cinematic" -> Color(0xFF19151D); "vinyl" -> Color(0xFF211B30); else -> playerBackground }, Color(0xFF080A10))))
+        .drawBehind { drawPlayerScreenEffect(playerTitleEffect, playerAccent, screenPhase) }
+        .pointerInput(track.id) {
         detectDragGestures(onDragEnd = { if (dy > 85) close() else if (dx < -60) next() else if (dx > 60) previous(); dx = 0f; dy = 0f }) { change, d -> dx += d.x; dy += d.y; change.consume() }
     }.padding(horizontal = 20.dp)) {
         Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(42.dp).height(5.dp).clip(CircleShape).background(Color.Gray)) }
@@ -2065,6 +2068,62 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         }
     }
 }
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlayerScreenEffect(effect: String, accent: Color, phase: Float) {
+    val w = size.width
+    val h = size.height
+    when (effect) {
+        "aurora" -> for (i in 0..5) {
+            val path = androidx.compose.ui.graphics.Path()
+            for (x in 0..w.toInt() step 8) {
+                val y = h * (0.15f + i * 0.13f) + sin(x / (65f + i * 13f) + phase + i) * h * 0.07f
+                if (x == 0) path.moveTo(x.toFloat(), y) else path.lineTo(x.toFloat(), y)
+            }
+            drawPath(path, accent.copy(alpha = 0.13f), style = Stroke(width = 18f))
+        }
+        "neon" -> for (i in 0..9) {
+            val y = h * (0.08f + i * 0.1f)
+            drawLine(accent.copy(alpha = 0.12f + 0.08f * (0.5f + 0.5f * sin(phase + i))), Offset(0f, y + sin(phase + i) * 20f), Offset(w, y - sin(phase + i) * 20f), 2f)
+        }
+        "pulse" -> for (i in 1..6) drawCircle(accent.copy(alpha = 0.05f), w * (0.1f + i * 0.07f) * (0.92f + 0.08f * sin(phase)), Offset(w / 2f, h * 0.48f), style = Stroke(width = 3f))
+        "shimmer" -> for (i in 0..5) {
+            val x = ((phase / 6.28318f + i * 0.19f) % 1.3f) * w
+            drawRect(Brush.linearGradient(listOf(Color.Transparent, accent.copy(alpha = 0.14f), Color.Transparent), Offset(x - 100f, 0f), Offset(x + 100f, h)), Offset(x - 100f, 0f), androidx.compose.ui.geometry.Size(200f, h))
+        }
+        "orbit" -> for (i in 0..3) {
+            val x = w / 2f + cos(phase + i * 1.57f) * w * 0.28f
+            val y = h * 0.48f + sin(phase + i * 1.57f) * h * 0.22f
+            drawCircle(accent.copy(alpha = 0.25f), 7f, Offset(x, y))
+            drawCircle(accent.copy(alpha = 0.12f), 34f, Offset(x, y), style = Stroke(width = 2f))
+        }
+        "waves" -> for (i in 0..9) {
+            val path = androidx.compose.ui.graphics.Path()
+            for (x in 0..w.toInt() step 6) {
+                val y = h * (0.1f + i * 0.085f) + sin(x / 27f + phase * 1.5f + i * 0.7f) * 13f
+                if (x == 0) path.moveTo(x.toFloat(), y) else path.lineTo(x.toFloat(), y)
+            }
+            drawPath(path, accent.copy(alpha = 0.14f), style = Stroke(width = 1.7f))
+        }
+        "rainbow" -> {
+            val colors = listOf(Color(0xFFFF668A), Color(0xFFFFD166), Color(0xFF70E1C1), Color(0xFF69B7FF), Color(0xFFB88CFF))
+            for (i in colors.indices) drawCircle(colors[i].copy(alpha = 0.10f), w * 0.32f, Offset(w * (0.15f + i * 0.18f) + sin(phase + i) * 24f, h * (0.18f + (i % 2) * 0.62f)), style = Stroke(width = 22f))
+        }
+        "glitch" -> for (i in 0..17) {
+            val y = (i * 71f + phase * 38f) % h
+            val x = (i * 113f + phase * 65f) % w
+            drawRect(if (i % 2 == 0) Color(0xFF45E8FF).copy(alpha = 0.16f) else Color(0xFFFF4F8B).copy(alpha = 0.14f), Offset(x, y), androidx.compose.ui.geometry.Size(w * (0.08f + (i % 4) * 0.035f), 3f))
+        }
+        "gold" -> for (i in 0..44) {
+            val x = (i * 97f) % w
+            val y = (i * 173f + sin(phase + i) * 18f) % h
+            drawCircle(Color(0xFFFFD98A).copy(alpha = 0.24f), (1.5f + i % 3) * 1.2f, Offset(x, y))
+        }
+        "minimal" -> {
+            drawLine(accent.copy(alpha = 0.25f), Offset(0f, h * 0.24f + sin(phase) * 8f), Offset(w, h * 0.24f - sin(phase) * 8f), 1.5f)
+            drawLine(accent.copy(alpha = 0.25f), Offset(0f, h * 0.76f - sin(phase) * 8f), Offset(w, h * 0.76f + sin(phase) * 8f), 1.5f)
+        }
+    }
+}
+
 @Composable
 private fun PlayerTrackTitleEffect(title: String, artist: String, effect: String, accent: Color, secondary: Color) {
     val transition = rememberInfiniteTransition(label = "player-title-effect")
