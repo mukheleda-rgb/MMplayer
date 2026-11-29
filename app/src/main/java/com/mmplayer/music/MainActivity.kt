@@ -630,6 +630,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var cardTransparencyEnabled by remember { mutableStateOf(prefs.getBoolean("card_transparency_enabled", false)) }
     var brandEffect by remember { mutableStateOf(prefs.getString("mira_brand_effect", "aurora") ?: "aurora") }
     var appFontChoice by remember { mutableStateOf(prefs.getString("app_font_choice", "default") ?: "default") }
+    var customFontFamily by remember { mutableStateOf<androidx.compose.ui.text.font.FontFamily?>(null) }
+    LaunchedEffect(Unit) { val file = java.io.File(ctx.filesDir, "mira_custom_font"); if (file.exists()) customFontFamily = runCatching { androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.createFromFile(file)) }.getOrNull() }
     var gridCardColorMode by remember { mutableStateOf(prefs.getString("grid_card_color_mode", "background") ?: "background") }
     var gridCardCustomColor by remember { mutableLongStateOf(prefs.getLong("grid_card_custom_color", 0xFF294052L)) }
     var selectedTrackIds by remember { mutableStateOf(setOf<Long>()) }
@@ -709,6 +711,17 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             }
         } catch (_: Exception) { Toast.makeText(ctx, "تعذر حفظ الصورة", Toast.LENGTH_SHORT).show() }
     }
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching {
+            val file = java.io.File(ctx.filesDir, "mira_custom_font")
+            ctx.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                ?: throw IllegalStateException("Unable to read font")
+            customFontFamily = androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.createFromFile(file))
+            appFontChoice = "custom"
+            prefs.edit().putString("app_font_choice", "custom").apply()
+            Toast.makeText(ctx, tr("تم استيراد الخط", "Font imported"), Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(ctx, tr("تعذر استيراد الخط", "Unable to import font"), Toast.LENGTH_SHORT).show() }
+    }
     val folderCounts = remember(tracks) { tracks.groupingBy { it.path.substringBeforeLast('/', "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap() }
     val visibleTracks = remember(tracks, categoryOverrides, metadataEdits) { tracks.map { original ->
         val t = categoryOverrides[original.id]?.let { original.copy(quran = it) } ?: original
@@ -761,6 +774,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
                 "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
                 "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
+                "custom" -> customFontFamily ?: androidx.compose.ui.text.font.FontFamily.SansSerif
                 "condensed" -> androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
                 else -> androidx.compose.ui.text.font.FontFamily.SansSerif
             }
@@ -1314,6 +1328,16 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     Text(label, color = primaryText, modifier = Modifier.weight(1f))
                                     if (appFontChoice == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
                                 }
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tr("خط مخصص", "Custom font"), color = primaryText)
+                                    Text(tr("استيراد ملف TTF أو OTF من الهاتف", "Import a TTF or OTF file from your device"), color = secondaryText, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) }) { Text(tr("استيراد", "Import")) }
+                            }
+                            if (customFontFamily != null) {
+                                TextButton(onClick = { appFontChoice = "custom"; prefs.edit().putString("app_font_choice", "custom").apply() }) { Text(tr("استخدام الخط المستورد", "Use imported font")) }
                             }
                             Spacer(Modifier.height(14.dp))
                             Text(tr("لغة التطبيق", "App language"), color = th.accent, fontWeight = FontWeight.Bold)
