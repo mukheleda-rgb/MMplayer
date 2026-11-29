@@ -38,6 +38,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -632,6 +633,10 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var selectionMode by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("home") }
     var expanded by remember { mutableStateOf(false) }
+    var miniDragX by remember { mutableFloatStateOf(0f) }
+    var miniDragY by remember { mutableFloatStateOf(0f) }
+    val miniOffsetX by animateFloatAsState(miniDragX, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "mini-player-drag-x")
+    val miniOffsetY by animateFloatAsState(miniDragY, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "mini-player-drag-y")
     var search by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf("manual") }
     var lists by remember { mutableStateOf(getLists(ctx)) }
@@ -769,10 +774,51 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             Scaffold(containerColor = th.bg, bottomBar = {
                 Column {
                     AnimatedVisibility(visible = current != null, enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 2 }) {
-                    if (current != null) Row(Modifier.fillMaxWidth().animateContentSize().padding(8.dp).clip(RoundedCornerShape(15.dp)).background(th.panel).clickable { expanded = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (current != null) Row(
+                        Modifier.fillMaxWidth()
+                            .animateContentSize()
+                            .padding(8.dp)
+                            .graphicsLayer {
+                                translationX = miniOffsetX
+                                translationY = miniOffsetY
+                                val zoom = (1f + miniDragY / 900f).coerceIn(0.88f, 1.12f)
+                                scaleX = zoom
+                                scaleY = zoom
+                            }
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(th.panel)
+                            .pointerInput(current.id, playerQueue.size) {
+                                val swipeThreshold = 52.dp.toPx()
+                                detectDragGestures(
+                                    onDragEnd = {
+                                        val dx = miniDragX
+                                        val dy = miniDragY
+                                        miniDragX = 0f
+                                        miniDragY = 0f
+                                        when {
+                                            kotlin.math.abs(dx) > swipeThreshold && kotlin.math.abs(dx) > kotlin.math.abs(dy) -> if (dx < 0f) next() else previous()
+                                            dy < -swipeThreshold -> expanded = true
+                                        }
+                                    },
+                                    onDragCancel = { miniDragX = 0f; miniDragY = 0f }
+                                ) { change, amount ->
+                                    change.consume()
+                                    miniDragX += amount.x
+                                    miniDragY += amount.y
+                                }
+                            }
+                            .clickable { expanded = true }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Art(current, Modifier.size(42.dp), th)
-                        Column(Modifier.weight(1f).padding(horizontal = 9.dp)) { Text(current.title, color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)); Text(current.artist, color = secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)) }
+                        Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                            Text(current.title, color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
+                            Text(current.artist, color = secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
+                        }
+                        IconButton(onClick = previous) { Icon(Icons.Rounded.SkipPrevious, null, tint = th.accent) }
                         IconButton(onClick = toggle) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = th.accent) }
+                        IconButton(onClick = next) { Icon(Icons.Rounded.SkipNext, null, tint = th.accent) }
                         IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.KeyboardArrowUp, null, tint = Color.White) }
                     }
                     }
