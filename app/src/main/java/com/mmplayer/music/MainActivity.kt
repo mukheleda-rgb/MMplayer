@@ -675,6 +675,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var playerEffect by remember { mutableStateOf(prefs.getString("player_effect", "glow") ?: "glow") }
     var playerTheme by remember { mutableStateOf(prefs.getString("player_theme", "3d") ?: "3d") }
     LaunchedEffect(Unit) { if (!prefs.getBoolean("player_theme_default_3d_v1", false)) { playerTheme = "3d"; prefs.edit().putString("player_theme", "3d").putBoolean("player_theme_default_3d_v1", true).apply() } }
+    val swipeTabsEnabled = true
     var backgroundMode by remember { mutableStateOf(prefs.getString("background_mode", "per_tab") ?: "per_tab") }
     var globalBackground by remember { mutableStateOf(prefs.getString("global_background", "") ?: "") }
     var backgroundPickerTab by remember { mutableStateOf("home") }
@@ -767,7 +768,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     AnimatedVisibility(visible = current != null, enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 2 }) {
                     if (current != null) Row(Modifier.fillMaxWidth().animateContentSize().padding(8.dp).clip(RoundedCornerShape(15.dp)).background(th.panel).clickable { expanded = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Art(current, Modifier.size(42.dp), th)
-                        Column(Modifier.weight(1f).padding(horizontal = 9.dp)) { Text(current.title, color = primaryText, maxLines = 1); Text(current.artist, color = secondaryText, fontSize = 11.sp) }
+                        Column(Modifier.weight(1f).padding(horizontal = 9.dp)) { Text(current.title, color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)); Text(current.artist, color = secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)) }
                         IconButton(onClick = toggle) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = th.accent) }
                         IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.KeyboardArrowUp, null, tint = Color.White) }
                     }
@@ -1369,10 +1370,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                         "playback" -> {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(tr("الموازن الصوتي", "Equalizer"), color = primaryText, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { settingsSection = ""; equalizerDialog = true }) { Text(tr("فتح", "Open")) }
-                            }
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(tr("التكرار", "Repeat"), color = primaryText, modifier = Modifier.weight(1f))
                                 TextButton(onClick = cycleRepeat) { Text(when (repeatMode) { Player.REPEAT_MODE_ONE -> tr("مقطع واحد", "One"); Player.REPEAT_MODE_ALL -> tr("الكل", "All"); else -> tr("إيقاف", "Off") }) }
                             }
@@ -1380,10 +1377,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                 Text(tr("التشغيل العشوائي", "Shuffle"), color = primaryText, modifier = Modifier.weight(1f))
                                 Switch(checked = shuffleEnabled, onCheckedChange = { toggleShuffle() })
                             }
-                            Text(tr("التلاشي الصوتي بين المقاطع", "Track transition fade"), color = th.accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                            Text(tr("يخفض صوت نهاية المقطع تدريجياً ثم يرفع صوت المقطع التالي. ليس مزجاً متزامناً لمسارين.", "Gradually fades out the ending track and fades in the next. This is not simultaneous two-track mixing."), color = secondaryText, fontSize = 11.sp)
-                            Text(if (fadeDurationMs == 0L) tr("متوقف", "Off") else "${fadeDurationMs / 1000}s", color = primaryText)
-                            Slider(value = fadeDurationMs.toFloat(), onValueChange = { setFadeDuration((it / 500f).toLong() * 500L) }, valueRange = 0f..8000f, steps = 15)
                         }
                     }
                 }
@@ -1809,14 +1802,16 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(42.dp).height(5.dp).clip(CircleShape).background(Color.Gray)) }
         Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = close) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color.White) }; Text(if (ar) "قيد التشغيل" else "Now playing", color = th.primaryText, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center); Icon(Icons.Rounded.MoreHoriz, null, tint = Color.White) }
         Spacer(Modifier.weight(0.3f))
-        val carouselIndex = queue.indexOfFirst { it.id == track.id }.let { if (it < 0) 0 else it }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            PlayerNeighborCard(queue.getOrNull(carouselIndex - 1), th, false, { previous() }, Modifier.width(58.dp).height(104.dp))
-            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(th.panel, th.bg)))) {
-                AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "player-artwork") { animatedArt -> Art(animatedArt, Modifier.fillMaxSize(), th) }
-                Art(track, Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.72f).height(25.dp).graphicsLayer { scaleY = -1f; alpha = 0.14f }, th)
+        AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "player-carousel") { shownTrack ->
+            val carouselIndex = queue.indexOfFirst { it.id == shownTrack.id }.let { if (it < 0) 0 else it }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                PlayerNeighborCard(queue.getOrNull(carouselIndex - 1), th, false, { previous() }, Modifier.width(58.dp).height(104.dp))
+                Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(th.panel, th.bg)))) {
+                    Art(shownTrack, Modifier.fillMaxSize(), th)
+                    Art(shownTrack, Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.72f).height(25.dp).graphicsLayer { scaleY = -1f; alpha = 0.14f }, th)
+                }
+                PlayerNeighborCard(queue.getOrNull(carouselIndex + 1), th, false, { next() }, Modifier.width(58.dp).height(104.dp))
             }
-            PlayerNeighborCard(queue.getOrNull(carouselIndex + 1), th, false, { next() }, Modifier.width(58.dp).height(104.dp))
         }
         if (playerTheme == "wave" || playerTheme == "neon" || playerTheme == "ambient") WaveformBars(playing, playerAccent, Modifier.fillMaxWidth().height(40.dp).padding(top = 8.dp))
         Spacer(Modifier.height(24.dp))
