@@ -1420,38 +1420,43 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         )
     }
     if (showFoldersDialog) {
+        val dialogFolders = if (folderDialogTab == "quran") tracks.filter { it.quran } else tracks.filter { !it.quran }
+        val dialogCounts = dialogFolders.groupingBy { it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap()
+        val hiddenForDialog = if (folderDialogTab == "quran") hiddenFoldersQuran else hiddenFoldersMusic
         AlertDialog(
             containerColor = th.panel, titleContentColor = th.primaryText, textContentColor = th.secondaryText, iconContentColor = th.accent,
             onDismissRequest = { showFoldersDialog = false },
-            title = { Text(tr("إظهار وإخفاء المجلدات", "Show / hide folders")) },
+            title = { Text(tr("مجلدات ", "Folders: ") + if (folderDialogTab == "quran") tr("القرآن", "Quran") else tr("الموسيقى", "Music")) },
             text = {
                 Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        tr("أوقف المفتاح لإخفاء جميع الملفات الصوتية داخل المجلد. يمكنك إظهارها مجدداً في أي وقت.", "Turn a switch off to hide all audio files in that folder. You can show them again at any time."),
-                        color = secondaryText,
-                        fontSize = 12.sp
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("إظهار جميع المجلدات", "Show all folders"), color = primaryText, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            if (folderDialogTab == "quran") { hiddenFoldersQuran = emptySet(); prefs.edit().putString("hidden_folders_quran", "[]").apply() }
+                            else { hiddenFoldersMusic = emptySet(); prefs.edit().putString("hidden_folders_music", "[]").apply() }
+                        }) { Text(tr("تحديد الكل", "Select all")) }
+                    }
+                    Text(tr("أوقف المفتاح لإخفاء مجلد من هذا التبويب فقط.", "Turn a switch off to hide a folder in this tab only."), color = secondaryText, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
-                    if (folderCounts.isEmpty()) {
-                        Text(tr("لم يتم العثور على مجلدات. حدّث مكتبة الصوت أولاً.", "No folders found. Refresh the audio library first."))
-                    } else {
-                        LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                            items(folderCounts.entries.toList(), key = { it.key }) { entry ->
-                                val path = entry.key
-                                val label = path.substringAfterLast('/').ifBlank { path }
-                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(label, color = primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(entry.value.toString() + " " + tr("ملف صوتي", "audio files"), color = secondaryText, fontSize = 11.sp, maxLines = 1)
-                                    }
-                                    Switch(
-                                        checked = path !in hiddenFolders,
-                                        onCheckedChange = { show ->
-                                            hiddenFolders = if (show) hiddenFolders - path else hiddenFolders + path
-                                            prefs.edit().putString("hidden_folders", JSONArray(hiddenFolders.toList()).toString()).apply()
-                                        }
-                                    )
+                    if (dialogCounts.isEmpty()) Text(tr("لم يتم العثور على مجلدات. حدّث مكتبة الصوت أولاً.", "No folders found. Refresh the audio library first."))
+                    else LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(dialogCounts.entries.toList(), key = { it.key }) { entry ->
+                            val folderPath = entry.key
+                            val label = folderPath.substringAfterLast('/').ifBlank { folderPath }
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(label, color = primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.value.toString() + " " + tr("ملف صوتي", "audio files"), color = secondaryText, fontSize = 11.sp, maxLines = 1)
                                 }
+                                Switch(checked = folderPath !in hiddenForDialog, onCheckedChange = { show ->
+                                    if (folderDialogTab == "quran") {
+                                        hiddenFoldersQuran = if (show) hiddenFoldersQuran - folderPath else hiddenFoldersQuran + folderPath
+                                        prefs.edit().putString("hidden_folders_quran", JSONArray(hiddenFoldersQuran.toList()).toString()).apply()
+                                    } else {
+                                        hiddenFoldersMusic = if (show) hiddenFoldersMusic - folderPath else hiddenFoldersMusic + folderPath
+                                        prefs.edit().putString("hidden_folders_music", JSONArray(hiddenFoldersMusic.toList()).toString()).apply()
+                                    }
+                                })
                             }
                         }
                     }
