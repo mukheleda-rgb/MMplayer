@@ -1006,7 +1006,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse),
                                     label = "brandGlowAlpha"
                                 )
-                                Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxWidth().height(184.dp), contentAlignment = Alignment.Center) {
+                                    MiraBrandBackdrop(brandEffect, th, brandGlow, Modifier.fillMaxSize())
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                         Text(
                                             "MIRA",
@@ -1931,7 +1932,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
                 }, color = if (repeatMode != Player.REPEAT_MODE_OFF) th.accent else Color.LightGray)
             }
         }
-        TextButton(onClick = openEqualizer) { Icon(Icons.Rounded.Tune, null, tint = playerAccent); Spacer(Modifier.width(5.dp)); Text(if (ar) "المظهر والمؤثرات" else "Appearance & effects", color = playerAccent) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { TextButton(onClick = openPlayerSettings) { Icon(Icons.Rounded.Tune, null, tint = playerAccent); Text(if (ar) "المظهر والمؤثرات" else "Appearance & effects", color = playerAccent) }; TextButton(onClick = openEqualizer) { Icon(Icons.Rounded.Equalizer, null, tint = playerAccent); Text(if (ar) "المعادل" else "Equalizer", color = playerAccent) } }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (ar) "قائمة التشغيل الحالية" else "Current playlist", color = th.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
