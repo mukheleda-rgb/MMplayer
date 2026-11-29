@@ -783,7 +783,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 ) { page ->
                     val pageKey = tabKeys[page]
                     val activeTab = when { pageKey == "lists" && tab == "playlist" -> "playlist"; pageKey == "home" && tab in listOf("most", "recent") -> tab; else -> pageKey }
-                    val bg = tabBackgrounds[pageKey].orEmpty()
+                    val bg = if (backgroundMode == "same" || backgroundMode == "continuous") globalBackground else tabBackgrounds[pageKey].orEmpty()
                     var sampledGridColor by remember(pageKey) { mutableStateOf<Color?>(null) }
                     LaunchedEffect(bg) {
                         sampledGridColor = if (bg.isBlank()) null else withContext(Dispatchers.IO) {
@@ -796,13 +796,18 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         else -> sampledGridColor ?: th.panel
                     }
                     // Each page owns its category data while neighbouring pager pages are composed.
-                    val pageBase = remember(activeTab, visibleTracks, lists, activeList) { when (activeTab) {
-                        "quran" -> visibleTracks.filter { it.quran }
-                        "music" -> visibleTracks.filter { !it.quran }
-                        "playlist" -> lists[activeList].orEmpty().mapNotNull { id -> visibleTracks.firstOrNull { it.id == id } }
-                        else -> visibleTracks.filter { !it.quran }
-                    } }
-                    val activeFolderCounts = remember(pageBase) { pageBase.groupingBy { it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap() }
+                    val folderSourceTracks = remember(activeTab, tracks) { if (activeTab == "quran") tracks.filter { it.quran } else tracks.filter { !it.quran } }
+                    val activeFolderCounts = remember(folderSourceTracks) { folderSourceTracks.groupingBy { it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap() }
+                    val pageBase = remember(activeTab, visibleTracks, lists, activeList, hiddenFoldersMusic, hiddenFoldersQuran) {
+                        val source = when (activeTab) {
+                            "quran" -> visibleTracks.filter { it.quran }
+                            "music" -> visibleTracks.filter { !it.quran }
+                            "playlist" -> lists[activeList].orEmpty().mapNotNull { id -> visibleTracks.firstOrNull { it.id == id } }
+                            else -> visibleTracks.filter { !it.quran }
+                        }
+                        val hidden = if (activeTab == "quran") hiddenFoldersQuran else hiddenFoldersMusic
+                        if (activeTab == "quran" || activeTab == "music") source.filterNot { it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } in hidden } else source
+                    }
                     val pageFiltered = remember(pageBase, search, favoritesOnly, favoriteIds, quranReciter, activeTab, selectedFolder) { pageBase.filter { (it.title.contains(search, true) || it.artist.contains(search, true)) && (!favoritesOnly || it.id in favoriteIds) && (activeTab != "quran" || quranReciter.isBlank() || it.artist == quranReciter) && (selectedFolder.isBlank() || it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } == selectedFolder) } }
                     val pageShown = remember(pageFiltered, sort, manual, playCounts) { when (sort) {
                         "name" -> pageFiltered.sortedBy { it.title.lowercase() }
@@ -813,8 +818,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         "popular" -> pageFiltered.sortedByDescending { playCounts[it.id] ?: 0 }
                         else -> if (manual.isEmpty()) pageFiltered else pageFiltered.sortedBy { manual.indexOf(it.id).let { n -> if (n < 0) Int.MAX_VALUE else n } }
                     } }
-                    Box(Modifier.fillMaxSize().background(th.bg)) {
-                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
+                    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(th.bg)) {
+                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = if (backgroundMode == "continuous") Modifier.width(maxWidth * tabKeys.size).fillMaxHeight().offset(x = -(maxWidth * page)).blur((tabBlur[pageKey] ?: 0f).dp) else Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
                         Box(Modifier.fillMaxSize().background(if (bg.isBlank()) Color.Transparent else Color.Black.copy(alpha = tabDim[pageKey] ?: 0.68f)))
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
@@ -825,9 +830,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             SettingsCategoryCard(tr("المظهر واللغة", "Appearance & language"), tr("اختيار اللغة ولون التطبيق والثيم", "Choose language, app color and theme"), Icons.Rounded.Palette, th) { settingsSection = "appearance" }
                             SettingsCategoryCard(tr("عرض المكتبة", "Library display"), tr("قائمة أو شبكة، وشكل الأغلفة", "List or grid, and artwork shape"), Icons.Rounded.GridView, th) { settingsSection = "library" }
                             SettingsCategoryCard(tr("الخلفيات والمؤثرات", "Backgrounds & effects"), tr("صورة مستقلة لكل واجهة مع التحكم بالتعتيم والتمويه", "Separate image per tab with dim and blur controls"), Icons.Rounded.Wallpaper, th) { settingsSection = "backgrounds" }
-                            SettingsCategoryCard(tr("إظهار وإخفاء المجلدات", "Folder visibility"), tr("اختيار المجلدات التي تظهر ملفاتها في المكتبة", "Choose which folders appear in your library"), Icons.Rounded.FolderOpen, th) { showFoldersDialog = true }
-                            SettingsCategoryCard(tr("التنقل والحركات", "Navigation & transitions"), tr("السحب بين التبويبات واختيار تأثير الانتقال", "Swipe between tabs and choose transition style"), Icons.Rounded.Swipe, th) { settingsSection = "navigation" }
-                            SettingsCategoryCard(tr("مظهر المشغل والمؤثرات", "Player themes & effects"), tr("اختيار شكل المشغل وحركة تغيير الملفات", "Choose player style and track-change animation"), Icons.Rounded.GraphicEq, th) { settingsSection = "player" }
                             SettingsCategoryCard(tr("الصوت والتشغيل", "Audio & playback"), tr("الموازن الصوتي والتكرار والتشغيل العشوائي", "Equalizer, repeat and shuffle"), Icons.Rounded.Equalizer, th) { settingsSection = "playback" }
                             SettingsCategoryCard(tr("مكتبة الصوت", "Audio library"), tr("تحديث وفحص ملفات الصوت في الهاتف", "Refresh and scan audio files on your phone"), Icons.Rounded.LibraryMusic, th) { refresh() }
                             }
@@ -1140,7 +1142,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         var folderMenuExpanded by remember { mutableStateOf(false) }
                                         Box {
                                             TextButton(onClick = { folderMenuExpanded = true }) { Icon(Icons.Rounded.FolderOpen, null, tint = th.accent); Text(if (selectedFolder.isBlank()) tr("كل المجلدات", "All folders") else selectedFolder.substringAfterLast("/"), maxLines = 1) }
-                                            DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
+                                            IconButton(onClick = { folderDialogTab = if (activeTab == "quran") "quran" else "music"; showFoldersDialog = true }) { Icon(Icons.Rounded.FolderSpecial, tr("إدارة المجلدات", "Manage folders"), tint = th.accent) }
+                                             DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
                                                 DropdownMenuItem(text = { Text(tr("كل المجلدات", "All folders")) }, onClick = { selectedFolder = ""; folderMenuExpanded = false })
                                                 activeFolderCounts.forEach { (folder, count) -> DropdownMenuItem(text = { Text(folder.substringAfterLast("/") + " ($count)") }, onClick = { selectedFolder = folder; folderMenuExpanded = false }) }
                                             }
@@ -1189,7 +1192,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         }
                                     },
                                     layout = libraryLayout, artShape = if (activeTab == "playlist") "square" else artworkShape, selectedIds = selectedTrackIds,
-                                    cardColor = gridCardColor, cardAlpha = gridCardAlpha,
+                                    cardColor = gridCardColor, cardAlpha = if (cardTransparencyEnabled) gridCardAlpha else 1f,
                                     onToggleSelect = if (selectionMode) ({ t -> selectedTrackIds = if (t.id in selectedTrackIds) selectedTrackIds - t.id else selectedTrackIds + t.id }) else null,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 )
@@ -1262,9 +1265,13 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                 }
                             }
                             Divider(Modifier.padding(vertical = 12.dp), color = th.second.copy(alpha = .25f))
-                            Text(tr("مظهر بطاقات الشبكة", "Grid card appearance"), color = th.accent, fontWeight = FontWeight.Bold)
-                            Text(tr("شفافية البطاقة", "Card opacity") + " • " + (gridCardAlpha * 100).roundToInt() + "%", color = primaryText, fontSize = 12.sp)
-                            Slider(value = gridCardAlpha, onValueChange = { gridCardAlpha = it; prefs.edit().putFloat("grid_card_alpha", it).apply() }, valueRange = 0.10f..1f)
+                            Text(tr("شفافية جميع البطاقات", "Transparency for all cards"), color = th.accent, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (cardTransparencyEnabled) tr("مفعّلة", "Enabled") else tr("متوقفة", "Off"), color = primaryText, modifier = Modifier.weight(1f))
+                                Switch(checked = cardTransparencyEnabled, onCheckedChange = { cardTransparencyEnabled = it; prefs.edit().putBoolean("card_transparency_enabled", it).apply() })
+                            }
+                            Text(tr("درجة الشفافية", "Opacity") + " • " + (gridCardAlpha * 100).roundToInt() + "%", color = primaryText, fontSize = 12.sp)
+                            Slider(value = gridCardAlpha, onValueChange = { gridCardAlpha = it; prefs.edit().putFloat("grid_card_alpha", it).apply() }, valueRange = 0.10f..1f, enabled = cardTransparencyEnabled)
                             Text(tr("مصدر لون البطاقة", "Card color source"), color = primaryText, fontSize = 12.sp)
                             listOf(
                                 "background" to tr("ألوان خلفية التبويب تلقائياً", "Match this tab's background"),
@@ -1294,7 +1301,22 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             Text(tr("يمكنك تحديد عدة ملفات من المكتبة ثم إنشاء قائمة تشغيل منها.", "Select multiple tracks in the library to create a playlist."), color = secondaryText, fontSize = 12.sp)
                         }
                         "backgrounds" -> {
-                            Text(tr("اختر صورة وخيارات التأثير لكل واجهة", "Choose an image and effects for each tab"), color = secondaryText, fontSize = 12.sp)
+                            Text(tr("طريقة تطبيق الخلفية", "Background layout"), color = th.accent, fontWeight = FontWeight.Bold)
+                            listOf("per_tab" to tr("خلفية مستقلة لكل تبويب", "Separate background per tab"), "same" to tr("صورة واحدة مستقلة في كل تبويب", "Same image separately on every tab"), "continuous" to tr("خلفية ممتدة تتحرك مع التبويبات", "One continuous scrolling background")).forEach { (value, label) ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (backgroundMode == value) th.accent.copy(alpha = .14f) else Color.Transparent).clickable { backgroundMode = value; prefs.edit().putString("background_mode", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                    if (backgroundMode == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
+                                }
+                            }
+                            if (backgroundMode != "per_tab") {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (globalBackground.isBlank()) tr("لم يتم اختيار الخلفية الموحدة", "No shared background selected") else tr("تم اختيار الخلفية الموحدة", "Shared background selected"), color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                    TextButton(onClick = { backgroundPickerTab = "global"; backgroundPicker.launch(arrayOf("image/*")) }) { Text(tr("اختيار", "Choose")) }
+                                    if (globalBackground.isNotBlank()) IconButton(onClick = { globalBackground = ""; prefs.edit().remove("global_background").apply() }) { Icon(Icons.Rounded.Delete, null, tint = th.second) }
+                                }
+                            }
+                            Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
+                            Text(tr("الخلفيات المستقلة لكل تبويب", "Individual tab backgrounds"), color = th.accent, fontWeight = FontWeight.Bold)
                             tabKeys.forEach { key ->
                                 val label = if (ar) mapOf("home" to "الرئيسية", "music" to "الموسيقى", "quran" to "القرآن", "lists" to "القوائم", "settings" to "الإعدادات")[key].orEmpty() else key.replaceFirstChar { it.uppercase() }
                                 Text(label, color = th.accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
