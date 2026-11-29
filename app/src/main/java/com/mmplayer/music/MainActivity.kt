@@ -613,6 +613,7 @@ private fun getLists(c: Context): Map<String, List<Long>> = try {
 } catch (_: Exception) { emptyMap() }
 private fun putLists(c: Context, m: Map<String, List<Long>>) { val j = JSONObject(); m.forEach { (k, v) -> j.put(k, JSONArray(v)) }; c.getSharedPreferences("mmplayer", 0).edit().putString("lists", j.toString()).apply() }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, playerQueue: List<Track>, play: (Track, List<Track>) -> Unit, resumeLast: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, refresh: () -> Unit, libraryMessage: String, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, equalizerEnabled: Boolean, equalizerLevels: List<Int>, equalizerRange: IntRange, setEqualizerEnabled: (Boolean) -> Unit, setEqualizerBand: (Int, Int) -> Unit, fadeDurationMs: Long, setFadeDuration: (Long) -> Unit, currentPositionMs: State<Long>, seekTo: (Long) -> Unit, deleteTracks: (List<Track>, (Boolean) -> Unit) -> Unit) {
     val ctx = LocalContext.current
@@ -1759,6 +1760,7 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openEqualizer: () -> Unit) {
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
@@ -2095,6 +2097,7 @@ private fun sampleBackgroundColor(context: Context, uriString: String): Color? {
     } catch (_: Exception) { null }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit, move: (Int, Int) -> Unit, layout: String, artShape: String, selectedIds: Set<Long>, onToggleSelect: ((Track) -> Unit)?, modifier: Modifier = Modifier, cardColor: Color = th.panel, cardAlpha: Float = 0.78f) {
     val circular = artShape == "circle"
