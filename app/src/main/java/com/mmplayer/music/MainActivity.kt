@@ -760,7 +760,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
                 "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
                 "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
-                "condensed" -> androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(androidx.compose.ui.text.font.FontFamily.SansSerif.toString().hashCode()))
+                "condensed" -> androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
                 else -> androidx.compose.ui.text.font.FontFamily.SansSerif
             }
             base.copy(
@@ -1306,7 +1306,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                 "default" to tr("الافتراضي (Noto Sans)", "Default (Noto Sans)"),
                                 "serif" to tr("كلاسيكي", "Serif"),
                                 "mono" to tr("تقني", "Monospace"),
-                                "cursive" to tr("ناعم", "Cursive")
+                                "cursive" to tr("ناعم", "Cursive"),
+                                "condensed" to tr("مضغوط وأنيق", "Condensed")
                             ).forEach { (value, label) ->
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (appFontChoice == value) th.accent.copy(alpha = .15f) else Color.Transparent).clickable { appFontChoice = value; prefs.edit().putString("app_font_choice", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(label, color = primaryText, modifier = Modifier.weight(1f))
@@ -1612,12 +1613,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     Text(tr("التلاشي الصوتي بين المقاطع", "Audio fade between tracks"), color = th.accent, fontWeight = FontWeight.Bold)
                     Text(if (fadeDurationMs == 0L) tr("متوقف", "Off") else "${fadeDurationMs / 1000f}s", color = primaryText)
                     Slider(value = fadeDurationMs.toFloat(), onValueChange = { setFadeDuration((it / 500f).toLong() * 500L) }, valueRange = 0f..8000f, steps = 15)
-                    Text(tr("المعادل الصوتي وتعزيز الجهير", "Equalizer & bass boost"), color = th.accent, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { playerSettingsDialog = false; equalizerDialog = true }) {
-                        Icon(Icons.Rounded.Equalizer, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(tr("فتح المعادل الصوتي", "Open equalizer"))
-                    }
                 }
             },
             confirmButton = { TextButton(onClick = { playerSettingsDialog = false }) { Text(tr("تم", "Done")) } }
