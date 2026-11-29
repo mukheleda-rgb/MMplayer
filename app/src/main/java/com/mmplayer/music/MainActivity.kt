@@ -834,7 +834,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             Column(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
                         "settings" -> {
-                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
                             Text(tr("الإعدادات", "Settings"), color = primaryText, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 12.dp))
                             SettingsCategoryCard(tr("المظهر واللغة", "Appearance & language"), tr("اختيار اللغة ولون التطبيق والثيم", "Choose language, app color and theme"), Icons.Rounded.Palette, th) { settingsSection = "appearance" }
                             SettingsCategoryCard(tr("عرض المكتبة", "Library display"), tr("قائمة أو شبكة، وشكل الأغلفة", "List or grid, and artwork shape"), Icons.Rounded.GridView, th) { settingsSection = "library" }
@@ -969,7 +969,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                                     blurRadius = 22f
                                                 )
                                             ),
-                                            fontSize = 38.sp,
+                                            fontSize = 48.sp,
                                             fontWeight = FontWeight.Black,
                                             letterSpacing = 0.25.sp
                                         )
