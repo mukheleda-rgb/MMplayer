@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -103,6 +104,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
@@ -617,6 +620,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "dark") ?: "dark") }
     var libraryLayout by remember { mutableStateOf((prefs.getString("library_layout", "list") ?: "list").let { if (it == "free") "grid" else it }) }
     var artworkShape by remember { mutableStateOf(prefs.getString("artwork_shape", "square") ?: "square") }
+    var gridCardAlpha by remember { mutableFloatStateOf(prefs.getFloat("grid_card_alpha", 0.78f).coerceIn(0.10f, 1f)) }
+    var gridCardColorMode by remember { mutableStateOf(prefs.getString("grid_card_color_mode", "background") ?: "background") }
+    var gridCardCustomColor by remember { mutableLongStateOf(prefs.getLong("grid_card_custom_color", 0xFF294052L)) }
     var selectedTrackIds by remember { mutableStateOf(setOf<Long>()) }
     var selectionMode by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("home") }
@@ -769,6 +775,17 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     val pageKey = tabKeys[page]
                     val activeTab = when { pageKey == "lists" && tab == "playlist" -> "playlist"; pageKey == "home" && tab in listOf("most", "recent") -> tab; else -> pageKey }
                     val bg = tabBackgrounds[pageKey].orEmpty()
+                    var sampledGridColor by remember(pageKey) { mutableStateOf<Color?>(null) }
+                    LaunchedEffect(bg) {
+                        sampledGridColor = if (bg.isBlank()) null else withContext(Dispatchers.IO) {
+                            sampleBackgroundColor(ctx, bg)
+                        }
+                    }
+                    val gridCardColor = when (gridCardColorMode) {
+                        "theme" -> th.panel
+                        "custom" -> Color(gridCardCustomColor)
+                        else -> sampledGridColor ?: th.panel
+                    }
                     // Each page owns its category data while neighbouring pager pages are composed.
                     val pageBase = remember(activeTab, visibleTracks, lists, activeList) { when (activeTab) {
                         "quran" -> visibleTracks.filter { it.quran }
@@ -1163,6 +1180,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         }
                                     },
                                     layout = libraryLayout, artShape = if (activeTab == "playlist") "square" else artworkShape, selectedIds = selectedTrackIds,
+                                    cardColor = gridCardColor, cardAlpha = gridCardAlpha,
                                     onToggleSelect = if (selectionMode) ({ t -> selectedTrackIds = if (t.id in selectedTrackIds) selectedTrackIds - t.id else selectedTrackIds + t.id }) else null,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 )
@@ -1234,6 +1252,36 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     if (artworkShape == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
                                 }
                             }
+                            Divider(Modifier.padding(vertical = 12.dp), color = th.second.copy(alpha = .25f))
+                            Text(tr("مظهر بطاقات الشبكة", "Grid card appearance"), color = th.accent, fontWeight = FontWeight.Bold)
+                            Text(tr("شفافية البطاقة", "Card opacity") + " • " + (gridCardAlpha * 100).roundToInt() + "%", color = primaryText, fontSize = 12.sp)
+                            Slider(value = gridCardAlpha, onValueChange = { gridCardAlpha = it; prefs.edit().putFloat("grid_card_alpha", it).apply() }, valueRange = 0.10f..1f)
+                            Text(tr("مصدر لون البطاقة", "Card color source"), color = primaryText, fontSize = 12.sp)
+                            listOf(
+                                "background" to tr("ألوان خلفية التبويب تلقائياً", "Match this tab's background"),
+                                "theme" to tr("لون الثيم الحالي", "Current app theme"),
+                                "custom" to tr("اختيار لون ثابت", "Choose a fixed color")
+                            ).forEach { (value, label) ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(if (gridCardColorMode == value) th.accent.copy(alpha = .14f) else Color.Transparent)
+                                    .clickable { gridCardColorMode = value; prefs.edit().putString("grid_card_color_mode", value).apply() }
+                                    .padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                    if (gridCardColorMode == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
+                                }
+                            }
+                            if (gridCardColorMode == "custom") {
+                                Text(tr("اختر لون البطاقة", "Choose card color"), color = secondaryText, fontSize = 11.sp)
+                                val swatches = listOf(0xFF263746L, 0xFF244B50L, 0xFF3A3157L, 0xFF594034L, 0xFF4A2D3DL, 0xFF343A46L, 0xFF38513CL, 0xFF514A2BL)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    swatches.forEach { colorValue ->
+                                        Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(colorValue))
+                                            .border(if (gridCardCustomColor == colorValue) 3.dp else 1.dp, if (gridCardCustomColor == colorValue) th.accent else th.secondaryText, CircleShape)
+                                            .clickable { gridCardCustomColor = colorValue; prefs.edit().putLong("grid_card_custom_color", colorValue).apply() })
+                                    }
+                                }
+                            }
+                            Text(tr("يُطبّق لون الخلفية تلقائياً على بطاقات شبكة كل تبويب بحسب صورته المختارة.", "Background matching samples each tab's own selected wallpaper."), color = secondaryText, fontSize = 11.sp)
                             Text(tr("يمكنك تحديد عدة ملفات من المكتبة ثم إنشاء قائمة تشغيل منها.", "Select multiple tracks in the library to create a playlist."), color = secondaryText, fontSize = 12.sp)
                         }
                         "backgrounds" -> {
@@ -1892,13 +1940,41 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
 }
 
 
+
+private fun sampleBackgroundColor(context: Context, uriString: String): Color? {
+    return try {
+        val options = BitmapFactory.Options().apply { inSampleSize = 8 }
+        val bitmap = context.contentResolver.openInputStream(Uri.parse(uriString))?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        try {
+            var red = 0.0; var green = 0.0; var blue = 0.0; var weightTotal = 0.0
+            val stepX = (bitmap.width / 24).coerceAtLeast(1)
+            val stepY = (bitmap.height / 24).coerceAtLeast(1)
+            for (y in 0 until bitmap.height step stepY) for (x in 0 until bitmap.width step stepX) {
+                val pixel = bitmap.getPixel(x, y)
+                val r = android.graphics.Color.red(pixel).toDouble()
+                val g = android.graphics.Color.green(pixel).toDouble()
+                val b = android.graphics.Color.blue(pixel).toDouble()
+                val maxChannel = maxOf(r, g, b); val minChannel = minOf(r, g, b)
+                val saturation = if (maxChannel <= 0.0) 0.0 else (maxChannel - minChannel) / maxChannel
+                val weight = 0.35 + saturation
+                red += r * weight; green += g * weight; blue += b * weight; weightTotal += weight
+            }
+            if (weightTotal <= 0.0) null else Color(android.graphics.Color.rgb(
+                (red / weightTotal).roundToInt().coerceIn(0, 255),
+                (green / weightTotal).roundToInt().coerceIn(0, 255),
+                (blue / weightTotal).roundToInt().coerceIn(0, 255)
+            ))
+        } finally { bitmap.recycle() }
+    } catch (_: Exception) { null }
+}
+
 @Composable
-private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit, move: (Int, Int) -> Unit, layout: String, artShape: String, selectedIds: Set<Long>, onToggleSelect: ((Track) -> Unit)?, modifier: Modifier = Modifier) {
+private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit, move: (Int, Int) -> Unit, layout: String, artShape: String, selectedIds: Set<Long>, onToggleSelect: ((Track) -> Unit)?, modifier: Modifier = Modifier, cardColor: Color = th.panel, cardAlpha: Float = 0.78f) {
     val circular = artShape == "circle"
     when (layout) {
         "grid" -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = modifier, contentPadding = PaddingValues(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             gridItems(rows, key = { it.id }) { t ->
-                Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = .16f) else th.panel).clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = maxOf(.18f, cardAlpha * .34f)) else cardColor.copy(alpha = cardAlpha)).clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
                         Art(t, Modifier.fillMaxWidth().aspectRatio(1f), th, circular)
                         if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
