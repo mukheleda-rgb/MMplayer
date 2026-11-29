@@ -875,7 +875,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         else -> if (manual.isEmpty()) pageFiltered else pageFiltered.sortedBy { manual.indexOf(it.id).let { n -> if (n < 0) Int.MAX_VALUE else n } }
                     } }
                     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(th.bg)) {
-                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = if (backgroundMode == "panoramic" || backgroundMode == "continuous") Modifier.requiredWidth(maxWidth * tabKeys.size).fillMaxHeight().offset(x = -(maxWidth * page)).graphicsLayer { translationY = (panoramaVerticalPosition - 0.5f) * size.height * 0.8f }.blur((tabBlur[pageKey] ?: 0f).dp) else Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
+                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = if (backgroundMode == "panoramic" || backgroundMode == "continuous") Modifier.requiredWidth(maxWidth * tabKeys.size).fillMaxHeight().offset(x = (maxWidth * (tabKeys.size - 1) / 2) - (maxWidth * page)).graphicsLayer { translationY = (panoramaVerticalPosition - 0.5f) * size.height * 0.8f }.blur((tabBlur[pageKey] ?: 0f).dp) else Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
                         Box(Modifier.fillMaxSize().background(if (bg.isBlank()) Color.Transparent else Color.Black.copy(alpha = tabDim[pageKey] ?: 0.68f)))
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
