@@ -628,6 +628,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var gridCardAlpha by remember { mutableFloatStateOf(prefs.getFloat("grid_card_alpha", 0.78f).coerceIn(0.10f, 1f)) }
     var cardTransparencyEnabled by remember { mutableStateOf(prefs.getBoolean("card_transparency_enabled", false)) }
     var brandEffect by remember { mutableStateOf(prefs.getString("mira_brand_effect", "aurora") ?: "aurora") }
+    var appFontChoice by remember { mutableStateOf(prefs.getString("app_font_choice", "default") ?: "default") }
     var gridCardColorMode by remember { mutableStateOf(prefs.getString("grid_card_color_mode", "background") ?: "background") }
     var gridCardCustomColor by remember { mutableLongStateOf(prefs.getLong("grid_card_custom_color", 0xFF294052L)) }
     var selectedTrackIds by remember { mutableStateOf(setOf<Long>()) }
@@ -752,7 +753,25 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Export error", Toast.LENGTH_LONG).show() }
     }
 
-    MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel) else lightColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel, onSurface = primaryText, onBackground = primaryText)) {
+    MaterialTheme(
+        colorScheme = if (darkMode) darkColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel) else lightColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel, onSurface = primaryText, onBackground = primaryText),
+        typography = androidx.compose.material3.Typography().let { base ->
+            val family = when (appFontChoice) {
+                "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+                "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
+                "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
+                "condensed" -> androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(androidx.compose.ui.text.font.FontFamily.SansSerif.toString().hashCode()))
+                else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+            }
+            base.copy(
+                displayLarge = base.displayLarge.copy(fontFamily = family), displayMedium = base.displayMedium.copy(fontFamily = family), displaySmall = base.displaySmall.copy(fontFamily = family),
+                headlineLarge = base.headlineLarge.copy(fontFamily = family), headlineMedium = base.headlineMedium.copy(fontFamily = family), headlineSmall = base.headlineSmall.copy(fontFamily = family),
+                titleLarge = base.titleLarge.copy(fontFamily = family), titleMedium = base.titleMedium.copy(fontFamily = family), titleSmall = base.titleSmall.copy(fontFamily = family),
+                bodyLarge = base.bodyLarge.copy(fontFamily = family), bodyMedium = base.bodyMedium.copy(fontFamily = family), bodySmall = base.bodySmall.copy(fontFamily = family),
+                labelLarge = base.labelLarge.copy(fontFamily = family), labelMedium = base.labelMedium.copy(fontFamily = family), labelSmall = base.labelSmall.copy(fontFamily = family)
+            )
+        }
+    ) {
         val canHandleBack = expanded || playerSettingsDialog || equalizerDialog || showFoldersDialog || settingsSection.isNotBlank() || dialog.isNotBlank() || selected != null || pendingDeletePlaylist != null || search.isNotBlank() || tab != "home"
         BackHandler(enabled = canHandleBack) {
             when {
@@ -1282,6 +1301,19 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
                     when (settingsSection) {
                         "appearance" -> {
+                            Text(tr("خط التطبيق", "App font"), color = th.accent, fontWeight = FontWeight.Bold)
+                            listOf(
+                                "default" to tr("الافتراضي (Noto Sans)", "Default (Noto Sans)"),
+                                "serif" to tr("كلاسيكي", "Serif"),
+                                "mono" to tr("تقني", "Monospace"),
+                                "cursive" to tr("ناعم", "Cursive")
+                            ).forEach { (value, label) ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (appFontChoice == value) th.accent.copy(alpha = .15f) else Color.Transparent).clickable { appFontChoice = value; prefs.edit().putString("app_font_choice", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, color = primaryText, modifier = Modifier.weight(1f))
+                                    if (appFontChoice == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
                             Text(tr("لغة التطبيق", "App language"), color = th.accent, fontWeight = FontWeight.Bold)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 FilterChip(selected = ar, onClick = { lang = "ar"; prefs.edit().putString("lang", lang).apply() }, label = { Text("العربية") }, colors = FilterChipDefaults.filterChipColors(containerColor = th.bg, labelColor = th.secondaryText, selectedContainerColor = th.accent.copy(alpha = .22f), selectedLabelColor = th.accent))
@@ -1359,6 +1391,19 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             Text(tr("يمكنك تحديد عدة ملفات من المكتبة ثم إنشاء قائمة تشغيل منها.", "Select multiple tracks in the library to create a playlist."), color = secondaryText, fontSize = 12.sp)
                         }
                         "backgrounds" -> {
+                            Text(tr("تأثير اسم MIRA", "MIRA logo effect"), color = th.accent, fontWeight = FontWeight.Bold)
+                            listOf(
+                                "aurora" to tr("الشفق والموجات والنقاط", "Aurora waves & particles"),
+                                "waves" to tr("موجات صوتية", "Sound waves"),
+                                "particles" to tr("نقاط متلاشية", "Fading particles"),
+                                "off" to tr("بدون تأثير", "No effect")
+                            ).forEach { (value, label) ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (brandEffect == value) th.accent.copy(alpha = .15f) else Color.Transparent).clickable { brandEffect = value; prefs.edit().putString("mira_brand_effect", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, color = primaryText, modifier = Modifier.weight(1f))
+                                    if (brandEffect == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
+                                }
+                            }
+                            Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                             Text(tr("طريقة تطبيق الخلفية", "Background layout"), color = th.accent, fontWeight = FontWeight.Bold)
                             listOf("per_tab" to tr("خلفية لكل تبويب", "Background per tab"), "same" to tr("خلفية تطبيق واحد", "One app background"), "panoramic" to tr("خلفية بانورامية", "Panoramic background")).forEach { (value, label) ->
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (backgroundMode == value) th.accent.copy(alpha = .14f) else Color.Transparent).clickable { backgroundMode = value; prefs.edit().putString("background_mode", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2181,16 +2226,84 @@ private fun sampleBackgroundColor(context: Context, uriString: String): Color? {
 private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit, move: (Int, Int) -> Unit, layout: String, artShape: String, selectedIds: Set<Long>, onToggleSelect: ((Track) -> Unit)?, modifier: Modifier = Modifier, cardColor: Color = th.panel, cardAlpha: Float = 0.78f) {
     val circular = artShape == "circle"
     when (layout) {
-        "grid" -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = modifier, contentPadding = PaddingValues(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            gridItems(rows, key = { it.id }) { t ->
-                Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = maxOf(.18f, cardAlpha * .34f)) else cardColor.copy(alpha = cardAlpha)).clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box {
-                        Art(t, Modifier.fillMaxWidth().aspectRatio(1f), th, circular)
-                        if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
+        "grid" -> {
+            val gridState = rememberLazyGridState()
+            var draggingId by remember { mutableStateOf<Long?>(null) }
+            var dragOffset by remember { mutableStateOf(Offset.Zero) }
+            var dragIndex by remember { mutableIntStateOf(-1) }
+            val currentMove by rememberUpdatedState(move)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                state = gridState,
+                modifier = modifier,
+                contentPadding = PaddingValues(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                gridItems(rows, key = { it.id }) { t ->
+                    val isDragging = draggingId == t.id
+                    Column(
+                        Modifier
+                            .zIndex(if (isDragging) 2f else 0f)
+                            .offset { IntOffset(if (isDragging) dragOffset.x.roundToInt() else 0, if (isDragging) dragOffset.y.roundToInt() else 0) }
+                            .graphicsLayer { if (isDragging) { scaleX = 1.045f; scaleY = 1.045f; shadowElevation = 14.dp.toPx() } }
+                            .animateItemPlacement()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDragging) th.accent.copy(alpha = .38f) else if (current?.id == t.id) th.accent.copy(alpha = maxOf(.18f, cardAlpha * .34f)) else cardColor.copy(alpha = cardAlpha))
+                            .pointerInput(t.id, rows) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        draggingId = t.id
+                                        dragIndex = rows.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDragEnd = { draggingId = null; dragOffset = Offset.Zero; dragIndex = -1 },
+                                    onDragCancel = { draggingId = null; dragOffset = Offset.Zero; dragIndex = -1 }
+                                ) { change, amount ->
+                                    dragOffset += amount
+                                    change.consume()
+                                    val visible = gridState.layoutInfo.visibleItemsInfo
+                                    val own = visible.firstOrNull { it.key == t.id } ?: return@detectDragGesturesAfterLongPress
+                                    val centerX = own.offset.x + own.size.width / 2f + dragOffset.x
+                                    val centerY = own.offset.y + own.size.height / 2f + dragOffset.y
+                                    val target = visible
+                                        .filter { it.key != t.id }
+                                        .minByOrNull { item ->
+                                            val x = item.offset.x + item.size.width / 2f
+                                            val y = item.offset.y + item.size.height / 2f
+                                            val dx = centerX - x
+                                            val dy = centerY - y
+                                            dx * dx + dy * dy
+                                        }
+                                    if (target != null) {
+                                        val tx = target.offset.x + target.size.width / 2f
+                                        val ty = target.offset.y + target.size.height / 2f
+                                        val dx = centerX - tx
+                                        val dy = centerY - ty
+                                        val threshold = minOf(own.size.width, own.size.height) * 0.48f
+                                        if (dx * dx + dy * dy < threshold * threshold && target.index in rows.indices && dragIndex != target.index) {
+                                            currentMove(dragIndex, target.index)
+                                            dragIndex = target.index
+                                            dragOffset = Offset.Zero
+                                        }
+                                    }
+                                }
+                            }
+                            .clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box {
+                            Art(t, Modifier.fillMaxWidth().aspectRatio(1f), th, circular)
+                            if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
+                        }
+                        Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
+                        Text(time(t.duration), color = th.secondaryText, fontSize = 10.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { menu(t) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreVert, null, tint = th.secondaryText) }
+                            Icon(Icons.Rounded.DragHandle, null, tint = if (isDragging) Color.White else th.accent, modifier = Modifier.size(20.dp))
+                        }
                     }
-                    Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                    Text(time(t.duration), color = th.secondaryText, fontSize = 10.sp)
-                    IconButton(onClick = { menu(t) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreVert, null, tint = th.secondaryText) }
                 }
             }
         }
@@ -2203,7 +2316,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                     rows.chunked(4).forEachIndexed { rowIndex, group ->
                         Row(Modifier.fillMaxWidth().padding(start = if (rowIndex % 2 == 0) 0.dp else 48.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                             group.forEach { t ->
-                                Column(Modifier.width(112.dp).clip(RoundedCornerShape(18.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = .18f) else th.panel.copy(alpha = cardAlpha)).clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(Modifier.width(112.dp).clip(RoundedCornerShape(18.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = .18f) else cardColor.copy(alpha = cardAlpha)).clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box {
                                         Art(t, Modifier.size(76.dp), th, circular)
                                         if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
