@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (serviceConnectionError.isEmpty()) CircularProgressIndicator()
                         Spacer(Modifier.height(14.dp))
-                        Text("MMplayer", fontSize = 24.sp, fontWeight = FontWeight.Black)
+                        Text("MIRA", fontSize = 26.sp, fontWeight = FontWeight.Black)
                         Text(
                             if (serviceConnectionError.isEmpty()) "جارٍ تهيئة مشغل الصوت..." else serviceConnectionError,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -627,6 +627,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var artworkShape by remember { mutableStateOf(prefs.getString("artwork_shape", "square") ?: "square") }
     var gridCardAlpha by remember { mutableFloatStateOf(prefs.getFloat("grid_card_alpha", 0.78f).coerceIn(0.10f, 1f)) }
     var cardTransparencyEnabled by remember { mutableStateOf(prefs.getBoolean("card_transparency_enabled", false)) }
+    var brandEffect by remember { mutableStateOf(prefs.getString("mira_brand_effect", "aurora") ?: "aurora") }
     var gridCardColorMode by remember { mutableStateOf(prefs.getString("grid_card_color_mode", "background") ?: "background") }
     var gridCardCustomColor by remember { mutableLongStateOf(prefs.getLong("grid_card_custom_color", 0xFF294052L)) }
     var selectedTrackIds by remember { mutableStateOf(setOf<Long>()) }
@@ -770,7 +771,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         }
         AnimatedContent(targetState = expanded && current != null, transitionSpec = { (fadeIn(tween(230)) + scaleIn(initialScale = 0.94f, animationSpec = tween(230))) togetherWith (fadeOut(tween(170)) + scaleOut(targetScale = 0.97f, animationSpec = tween(170))) }, label = "player-expand-collapse") { showFullPlayer ->
         if (showFullPlayer && current != null) {
-            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true })
+            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true })
         } else {
             Scaffold(containerColor = th.bg, bottomBar = {
                 Column {
@@ -923,12 +924,12 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                             modifier = Modifier.weight(1f).fillMaxWidth(),
                                             contentPadding = PaddingValues(vertical = 6.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            verticalArrangement = Arrangement.Center
                                         ) {
                                             gridItems(lists.keys.toList(), key = { it }) { name ->
                                                 Column(
                                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                                        .background(th.panel).clickable { activeList = name; tab = "playlist" }
+                                                        .background(th.panel.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }
                                                         .padding(12.dp),
                                                     horizontalAlignment = Alignment.CenterHorizontally
                                                 ) {
@@ -970,9 +971,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                             }
                                         }
                                     } else {
-                                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
                                             items(lists.keys.toList(), key = { it }) { name ->
-                                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(th.panel).clickable { activeList = name; tab = "playlist" }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(th.panel.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                     val cover = lists[name].orEmpty().firstNotNullOfOrNull { id -> visibleTracks.firstOrNull { it.id == id } }
                                                     if (cover != null) Art(cover, Modifier.size(48.dp), th) else Icon(Icons.Rounded.QueueMusic, null, tint = th.accent)
                                                     Text(name, color = primaryText, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
@@ -1008,7 +1009,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                 Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                         Text(
-                                            "MMplayer",
+                                            "MIRA",
                                             style = androidx.compose.ui.text.TextStyle(
                                                 brush = Brush.linearGradient(listOf(th.accent, th.second, th.accent)),
                                                 shadow = androidx.compose.ui.graphics.Shadow(
@@ -1016,7 +1017,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                                     blurRadius = 22f
                                                 )
                                             ),
-                                            fontSize = 48.sp,
+                                            fontSize = 56.sp,
                                             fontWeight = FontWeight.Black,
                                             letterSpacing = 0.25.sp
                                         )
@@ -1817,7 +1818,7 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openEqualizer: () -> Unit) {
+private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
     val playerBackground = when (playerTheme) {
         "3d" -> Color(0xFF171A22)
@@ -1860,7 +1861,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         detectDragGestures(onDragEnd = { if (dy > 85) close() else if (dx < -60) next() else if (dx > 60) previous(); dx = 0f; dy = 0f }) { change, d -> dx += d.x; dy += d.y; change.consume() }
     }.padding(horizontal = 20.dp)) {
         Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(42.dp).height(5.dp).clip(CircleShape).background(Color.Gray)) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = close) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color.White) }; Text(if (ar) "قيد التشغيل" else "Now playing", color = th.primaryText, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center); Icon(Icons.Rounded.MoreHoriz, null, tint = Color.White) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = close) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color.White) }; Text(if (ar) "قيد التشغيل" else "Now playing", color = th.primaryText, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center); Spacer(Modifier.width(48.dp)) }
         Spacer(Modifier.weight(0.3f))
         AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "player-carousel") { shownTrack ->
             val carouselIndex = queue.indexOfFirst { it.id == shownTrack.id }.let { if (it < 0) 0 else it }
@@ -2051,7 +2052,7 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
     var draggingId by remember { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
     val currentMove by rememberUpdatedState(move)
-    LazyColumn(modifier = modifier.fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    LazyColumn(modifier = modifier.fillMaxWidth(), state = listState, verticalArrangement = Arrangement.Center) {
         items(rows, key = { it.id }) { t ->
             var dragOffset by remember(t.id) { mutableFloatStateOf(0f) }
             var dragIndex by remember(t.id) { mutableIntStateOf(rows.indexOfFirst { it.id == t.id }) }
