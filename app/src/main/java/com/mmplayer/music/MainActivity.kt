@@ -287,7 +287,8 @@ class MainActivity : ComponentActivity() {
 
     private fun restorePlayerState() {
         if (!::player.isInitialized) return
-        val restored = player.mediaItems.mapNotNull { item ->
+        val restored = (0 until player.mediaItemCount).mapNotNull { index ->
+            val item = player.getMediaItemAt(index)
             val id = item.mediaId.removePrefix("mmplayer_track:").toLongOrNull()
             val known = id?.let { key -> tracks.firstOrNull { it.id == key } }
             known ?: run {
