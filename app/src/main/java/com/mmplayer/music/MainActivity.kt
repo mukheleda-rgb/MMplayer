@@ -686,6 +686,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var playerSettingsDialog by remember { mutableStateOf(false) }
     var playerEffect by remember { mutableStateOf(prefs.getString("player_effect", "glow") ?: "glow") }
     var playerTheme by remember { mutableStateOf(prefs.getString("player_theme", "3d") ?: "3d") }
+    var playerTitleEffect by remember { mutableStateOf(prefs.getString("player_title_effect", "aurora") ?: "aurora") }
     LaunchedEffect(Unit) { if (!prefs.getBoolean("player_theme_default_3d_v1", false)) { playerTheme = "3d"; prefs.edit().putString("player_theme", "3d").putBoolean("player_theme_default_3d_v1", true).apply() } }
     var swipeTabsEnabled by remember { mutableStateOf(true) }
     var backgroundMode by remember { mutableStateOf((prefs.getString("background_mode", "per_tab") ?: "per_tab").let { if (it == "continuous") "panoramic" else it }) }
@@ -807,7 +808,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         }
         AnimatedContent(targetState = expanded && current != null, transitionSpec = { (fadeIn(tween(230)) + scaleIn(initialScale = 0.94f, animationSpec = tween(230))) togetherWith (fadeOut(tween(170)) + scaleOut(targetScale = 0.97f, animationSpec = tween(170))) }, label = "player-expand-collapse") { showFullPlayer ->
         if (showFullPlayer && current != null) {
-            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true })
+            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, playerTitleEffect, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true })
         } else {
             Scaffold(containerColor = th.bg, bottomBar = {
                 Column {
@@ -1652,6 +1653,26 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                     }
                     Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
+                    Text(tr("تأثير اسم المقطع في شاشة المشغل", "Track title visual effect"), color = th.accent, fontWeight = FontWeight.Bold)
+                    Text(tr("اختر تأثيراً بصرياً متحركاً يظهر خلف وحول اسم المقطع والفنان.", "Choose an animated visual treatment around the track title and artist."), color = secondaryText, fontSize = 11.sp)
+                    listOf(
+                        "aurora" to tr("الشفق المتوهج", "Aurora glow"),
+                        "neon" to tr("نيون مضيء", "Neon sign"),
+                        "pulse" to tr("نبض ضوئي", "Pulse"),
+                        "shimmer" to tr("لمعان متحرك", "Shimmer"),
+                        "orbit" to tr("مدارات ضوئية", "Orbit"),
+                        "waves" to tr("موجات صوتية", "Sound waves"),
+                        "rainbow" to tr("ألوان طيفية", "Rainbow"),
+                        "glitch" to tr("وميض رقمي", "Digital glitch"),
+                        "gold" to tr("ذهبي فاخر", "Luxury gold"),
+                        "minimal" to tr("خط أنيق", "Elegant underline")
+                    ).forEach { (value, label) ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (playerTitleEffect == value) th.accent.copy(alpha = .16f) else Color.Transparent).clickable { playerTitleEffect = value; prefs.edit().putString("player_title_effect", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, color = primaryText, modifier = Modifier.weight(1f))
+                            if (playerTitleEffect == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
+                        }
+                    }
+                    Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                     Text(tr("التلاشي الصوتي بين المقاطع", "Audio fade between tracks"), color = th.accent, fontWeight = FontWeight.Bold)
                     Text(if (fadeDurationMs == 0L) tr("متوقف", "Off") else "${fadeDurationMs / 1000f}s", color = primaryText)
                     Slider(value = fadeDurationMs.toFloat(), onValueChange = { setFadeDuration((it / 500f).toLong() * 500L) }, valueRange = 0f..8000f, steps = 15)
@@ -1901,7 +1922,7 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
+private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerTitleEffect: String, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
     val playerBackground = when (playerTheme) {
         "3d" -> Color(0xFF171A22)
@@ -1975,8 +1996,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         Spacer(Modifier.height(24.dp))
         AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "now-playing-track") { animatedTrack ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(animatedTrack.title, color = th.primaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Clip)
-                Text(animatedTrack.artist, color = th.secondaryText, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                PlayerTrackTitleEffect(animatedTrack.title, animatedTrack.artist, playerTitleEffect, playerAccent, th.secondaryText)
             }
         }
         Column(Modifier.fillMaxWidth()) {
@@ -2045,6 +2065,58 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         }
     }
 }
+@Composable
+private fun PlayerTrackTitleEffect(title: String, artist: String, effect: String, accent: Color, secondary: Color) {
+    val transition = rememberInfiniteTransition(label = "player-title-effect")
+    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "title-phase")
+    val pulse = 0.97f + phase * 0.06f
+    val colors = when (effect) {
+        "rainbow" -> listOf(Color(0xFFFF668A), Color(0xFFFFD166), Color(0xFF70E1C1), Color(0xFF69B7FF), Color(0xFFB88CFF))
+        "gold" -> listOf(Color(0xFFFFE6A3), Color(0xFFC58A35), Color(0xFFFFF0BD))
+        "neon" -> listOf(Color(0xFF66F7FF), Color(0xFFB58CFF), Color(0xFF66F7FF))
+        "glitch" -> listOf(Color(0xFFFF6B9D), Color(0xFF72F5FF), Color(0xFFFF6B9D))
+        else -> listOf(accent.copy(alpha = 0.72f), accent, Color.White.copy(alpha = 0.92f), accent)
+    }
+    Box(Modifier.fillMaxWidth().padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+        if (effect == "waves" || effect == "aurora" || effect == "orbit") {
+            Canvas(Modifier.fillMaxWidth().height(54.dp)) {
+                val mid = size.height / 2f
+                when (effect) {
+                    "waves", "aurora" -> for (line in 0..2) {
+                        val path = androidx.compose.ui.graphics.Path()
+                        for (x in 0..size.width.toInt() step 5) {
+                            val y = mid + sin(x / 24f + phase * 5f + line) * (5f + line * 2f)
+                            if (x == 0) path.moveTo(x.toFloat(), y) else path.lineTo(x.toFloat(), y)
+                        }
+                        drawPath(path, accent.copy(alpha = if (effect == "aurora") 0.22f else 0.3f), style = Stroke(width = 1.2.dp.toPx()))
+                    }
+                    "orbit" -> for (i in 0..2) {
+                        val x = size.width * (0.2f + i * 0.3f) + sin(phase * 6f + i) * 12.dp.toPx()
+                        drawCircle(accent.copy(alpha = 0.45f), 2.dp.toPx(), Offset(x, mid + cos(phase * 6f + i) * 12.dp.toPx()))
+                    }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().then(if (effect == "neon") Modifier.border(1.dp, accent.copy(alpha = 0.45f + phase * 0.4f), RoundedCornerShape(14.dp)).padding(vertical = 8.dp) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(contentAlignment = Alignment.Center) {
+                if (effect == "glitch") {
+                    Text(title, color = Color(0xFF35E9FF).copy(alpha = 0.35f), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.offset(x = 1.5.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                    Text(title, color = Color(0xFFFF4F8B).copy(alpha = 0.35f), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.offset(x = (-1.5).dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                }
+                Text(title, style = androidx.compose.ui.text.TextStyle(
+                    brush = Brush.linearGradient(colors, start = androidx.compose.ui.geometry.Offset(phase * 120f, 0f), end = androidx.compose.ui.geometry.Offset(phase * 120f + 420f, 0f)),
+                    shadow = androidx.compose.ui.graphics.Shadow(color = (if (effect == "gold") Color(0xFFD9A441) else accent).copy(alpha = if (effect == "minimal") 0.18f else 0.35f + phase * 0.35f), blurRadius = if (effect == "minimal") 4f else 16f)
+                ), fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE).graphicsLayer { if (effect == "pulse") { scaleX = pulse; scaleY = pulse } },
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Clip)
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(artist, color = secondary, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.padding(top = 6.dp).width(if (effect == "minimal") 42.dp else 76.dp).height(if (effect == "minimal") 1.dp else 2.dp).clip(CircleShape).background(Brush.horizontalGradient(colors)).graphicsLayer { alpha = if (effect == "shimmer") 0.25f + phase * 0.75f else 0.55f })
+        }
+    }
+}
+
 @Composable
 private fun PlayerNeighborCard(track: Track?, th: AppTheme, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     if (track == null) {
