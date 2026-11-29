@@ -798,9 +798,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                     }
                     val gridCardColor = when (gridCardColorMode) {
-                        "theme" -> th.panel
+                        "theme" -> baseTh.panel
                         "custom" -> Color(gridCardCustomColor)
-                        else -> sampledGridColor ?: th.panel
+                        else -> sampledGridColor ?: baseTh.panel
                     }
                     // Each page owns its category data while neighbouring pager pages are composed.
                     val folderSourceTracks = remember(activeTab, visibleTracks) { if (activeTab == "quran") visibleTracks.filter { it.quran } else visibleTracks.filter { !it.quran } }
@@ -1810,8 +1810,22 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
             Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 PlayerNeighborCard(queue.getOrNull(carouselIndex - 1), th, false, { previous() }, Modifier.width(58.dp).height(104.dp))
                 Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(th.panel, th.bg)))) {
-                    Art(shownTrack, Modifier.fillMaxSize(), th)
-                    Art(shownTrack, Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.72f).height(25.dp).graphicsLayer { scaleY = -1f; alpha = 0.14f }, th)
+                    when (playerTheme) {
+                        "cassette" -> CassetteDeck(shownTrack, th, playerAccent, reelAngle)
+                        "vinyl" -> Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = reelAngle }, contentAlignment = Alignment.Center) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val center = Offset(size.width / 2f, size.height / 2f)
+                                val radius = minOf(size.width, size.height) * .46f
+                                drawCircle(Color(0xFF17171D), radius, center)
+                                for (ring in 1..9) drawCircle(Color(0xFF77717F).copy(alpha = .13f), radius * (0.48f + ring * .05f), center, style = Stroke(width = 1.dp.toPx()))
+                                drawCircle(Color(0xFF0B0B10), radius * .22f, center)
+                            }
+                            Art(shownTrack, Modifier.size(92.dp).clip(CircleShape), th, circular = true)
+                        }
+                        "luxury" -> Box(Modifier.fillMaxSize().padding(8.dp).border(1.dp, playerAccent.copy(alpha = .8f), RoundedCornerShape(18.dp)).padding(7.dp)) { Art(shownTrack, Modifier.fillMaxSize(), th) }
+                        else -> Art(shownTrack, Modifier.fillMaxSize(), th)
+                    }
+                    if (playerTheme != "cassette" && playerTheme != "vinyl") Art(shownTrack, Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.72f).height(25.dp).graphicsLayer { scaleY = -1f; alpha = 0.14f }, th)
                 }
                 PlayerNeighborCard(queue.getOrNull(carouselIndex + 1), th, false, { next() }, Modifier.width(58.dp).height(104.dp))
             }
@@ -1963,7 +1977,7 @@ private fun HomeTrackStrip(rows: List<Track>, current: Track?, th: AppTheme, pla
         items(rows, key = { it.id }) { t ->
             Column(Modifier.width(112.dp).clip(RoundedCornerShape(13.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = 0.22f) else th.panel).combinedClickable(onClick = { play(t) }, onLongClick = { menu(t) }).padding(8.dp)) {
                 Art(t, Modifier.size(92.dp).align(Alignment.CenterHorizontally), th)
-                Text(t.title, color = th.primaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.title, color = th.primaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
                 Text(t.artist, color = th.secondaryText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -2112,7 +2126,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                                         Art(t, Modifier.size(76.dp), th, circular)
                                         if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
                                     }
-                                    Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp)
+                                    Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
                                     Text(t.artist, color = th.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 9.sp)
                                 }
                             }
