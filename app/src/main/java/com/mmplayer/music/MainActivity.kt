@@ -1541,14 +1541,14 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             Slider(value = level.toFloat().coerceIn(equalizerRange.first.toFloat(), equalizerRange.last.toFloat()), onValueChange = { setEqualizerBand(index, it.toInt()) }, valueRange = equalizerRange.first.toFloat()..equalizerRange.last.toFloat(), enabled = equalizerEnabled)
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf(
                             "Bass Boost" to listOf(1400, 900, 100, 0, -100),
                             "Jazz" to listOf(500, 200, -200, 300, 700),
                             "Hip-Hop" to listOf(1200, 700, 100, 300, 500),
                             "Dance" to listOf(900, 400, 100, 500, 900),
                             "Vocal" to listOf(-300, 100, 700, 600, 100),
-                            "Classic" to listOf(400, 200, -100, 300, 500),
+                            "Classical" to listOf(400, 200, -100, 300, 500),
                             "Rock" to listOf(500, 200, -200, 500, 800),
                             "Pop" to listOf(-100, 300, 700, 200, -100),
                             "Flat" to listOf(0, 0, 0, 0, 0)
