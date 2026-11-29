@@ -691,6 +691,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var backgroundMode by remember { mutableStateOf((prefs.getString("background_mode", "per_tab") ?: "per_tab").let { if (it == "continuous") "panoramic" else it }) }
     var globalBackground by remember { mutableStateOf(prefs.getString("global_background", "") ?: "") }
     var panoramaVerticalPosition by remember { mutableFloatStateOf(prefs.getFloat("panorama_vertical_position", 0.5f).coerceIn(0f, 1f)) }
+    var globalBackgroundDim by remember { mutableFloatStateOf(prefs.getFloat("global_background_dim", 0.68f).coerceIn(0f, 0.96f)) }
+    var globalBackgroundBlur by remember { mutableFloatStateOf(prefs.getFloat("global_background_blur", 0f).coerceIn(0f, 24f)) }
     var backgroundPickerTab by remember { mutableStateOf("home") }
     val tabKeys = listOf("home", "music", "quran", "lists", "settings")
     val pagerState = rememberPagerState(initialPage = tabKeys.indexOf(if (tab == "playlist") "lists" else tab).coerceAtLeast(0), pageCount = { tabKeys.size })
@@ -909,9 +911,12 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         "popular" -> pageFiltered.sortedByDescending { playCounts[it.id] ?: 0 }
                         else -> if (manual.isEmpty()) pageFiltered else pageFiltered.sortedBy { manual.indexOf(it.id).let { n -> if (n < 0) Int.MAX_VALUE else n } }
                     } }
+                    val usesGlobalBackground = backgroundMode == "same" || backgroundMode == "panoramic" || backgroundMode == "continuous"
+                    val pageBackgroundBlur = if (usesGlobalBackground) globalBackgroundBlur else (tabBlur[pageKey] ?: 0f)
+                    val pageBackgroundDim = if (usesGlobalBackground) globalBackgroundDim else (tabDim[pageKey] ?: 0.68f)
                     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(th.bg)) {
-                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = if (backgroundMode == "panoramic" || backgroundMode == "continuous") Modifier.requiredWidth(maxWidth * tabKeys.size).fillMaxHeight().offset(x = (maxWidth * (tabKeys.size - 1) / 2) - (maxWidth * page)).graphicsLayer { translationY = (panoramaVerticalPosition - 0.5f) * size.height * 0.8f }.blur((tabBlur[pageKey] ?: 0f).dp) else Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
-                        Box(Modifier.fillMaxSize().background(if (bg.isBlank()) Color.Transparent else Color.Black.copy(alpha = tabDim[pageKey] ?: 0.68f)))
+                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = if (backgroundMode == "panoramic" || backgroundMode == "continuous") Modifier.requiredWidth(maxWidth * tabKeys.size).fillMaxHeight().offset(x = (maxWidth * (tabKeys.size - 1) / 2) - (maxWidth * page)).graphicsLayer { translationY = (panoramaVerticalPosition - 0.5f) * size.height * 0.8f }.blur(pageBackgroundBlur.dp) else Modifier.fillMaxSize().blur(pageBackgroundBlur.dp))
+                        Box(Modifier.fillMaxSize().background(if (bg.isBlank()) Color.Transparent else Color.Black.copy(alpha = pageBackgroundDim)))
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
@@ -1182,18 +1187,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                             }
                                             Spacer(Modifier.height(8.dp))
                                         }
-                                        val reciters = pageBase.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct().sorted()
-                                        if (reciters.size > 1) {
-                                            Text(tr("القارئ", "Reciter"), color = secondaryText, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 7.dp)) {
-                                                item {
-                                                    FilterChip(selected = quranReciter.isBlank(), onClick = { quranReciter = "" }, label = { Text(tr("الكل", "All")) })
-                                                }
-                                                items(reciters) { reciter ->
-                                                    FilterChip(selected = quranReciter == reciter, onClick = { quranReciter = if (quranReciter == reciter) "" else reciter }, label = { Text(reciter, maxLines = 1) })
-                                                }
-                                            }
-                                        }
+                                        // Reciter filtering is provided below the search field.
                                     }
                                 }
                                 if (activeTab == "playlist") {
@@ -1226,6 +1220,25 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         }
                                     } else {
                                         Spacer(Modifier.width(4.dp))
+                                    }
+                                }
+                                if (activeTab == "quran") {
+                                    val reciters = pageBase.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+                                    if (reciters.size > 1) {
+                                        var reciterMenuExpanded by remember { mutableStateOf(false) }
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(tr("القارئ", "Reciter"), color = secondaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                            Box {
+                                                TextButton(onClick = { reciterMenuExpanded = true }) {
+                                                    Text(if (quranReciter.isBlank()) tr("كل القراء", "All reciters") else quranReciter, maxLines = 1)
+                                                    Icon(Icons.Rounded.ArrowDropDown, null, tint = th.accent)
+                                                }
+                                                DropdownMenu(expanded = reciterMenuExpanded, onDismissRequest = { reciterMenuExpanded = false }) {
+                                                    DropdownMenuItem(text = { Text(tr("كل القراء", "All reciters")) }, onClick = { quranReciter = ""; reciterMenuExpanded = false })
+                                                    reciters.forEach { reciter -> DropdownMenuItem(text = { Text(reciter) }, onClick = { quranReciter = reciter; reciterMenuExpanded = false }) }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1438,6 +1451,10 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                 }
                             }
                             if (backgroundMode != "per_tab") {
+                                Text(tr("تعتيم الخلفية العامة", "Global background dim"), color = primaryText, fontSize = 12.sp)
+                                Slider(value = globalBackgroundDim, onValueChange = { globalBackgroundDim = it; prefs.edit().putFloat("global_background_dim", it).apply() }, valueRange = 0f..0.96f)
+                                Text(tr("التمويه للخلفية العامة", "Global background blur"), color = primaryText, fontSize = 12.sp)
+                                Slider(value = globalBackgroundBlur, onValueChange = { globalBackgroundBlur = it; prefs.edit().putFloat("global_background_blur", it).apply() }, valueRange = 0f..24f)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (globalBackground.isBlank()) tr("لم يتم اختيار الخلفية", "No background selected") else tr("تم اختيار الخلفية", "Background selected"), color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
                                     TextButton(onClick = { backgroundPickerTab = "global"; backgroundPicker.launch(arrayOf("image/*")) }) { Text(tr("اختيار الصورة", "Choose image")) }
