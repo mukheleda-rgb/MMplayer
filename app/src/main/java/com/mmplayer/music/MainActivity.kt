@@ -719,8 +719,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             customFontFamily = androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.createFromFile(file))
             appFontChoice = "custom"
             prefs.edit().putString("app_font_choice", "custom").apply()
-            Toast.makeText(ctx, tr("تم استيراد الخط", "Font imported"), Toast.LENGTH_SHORT).show()
-        }.onFailure { Toast.makeText(ctx, tr("تعذر استيراد الخط", "Unable to import font"), Toast.LENGTH_SHORT).show() }
+            Toast.makeText(ctx, "تم استيراد الخط", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(ctx, "تعذر استيراد الخط", Toast.LENGTH_SHORT).show() }
     }
     val folderCounts = remember(tracks) { tracks.groupingBy { it.path.substringBeforeLast('/', "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap() }
     val visibleTracks = remember(tracks, categoryOverrides, metadataEdits) { tracks.map { original ->
