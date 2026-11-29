@@ -1924,6 +1924,13 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
 @Composable
 private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerTitleEffect: String, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
+    val screenEffectTransition = rememberInfiniteTransition(label = "player-screen-effect")
+    val screenPhase by screenEffectTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.28318f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
+        label = "player-screen-effect-phase"
+    )
     val playerBackground = when (playerTheme) {
         "3d" -> Color(0xFF171A22)
         "glass" -> Color(0xCC17212D)
