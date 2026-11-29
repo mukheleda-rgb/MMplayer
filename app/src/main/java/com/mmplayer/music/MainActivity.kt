@@ -683,7 +683,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var playerTheme by remember { mutableStateOf(prefs.getString("player_theme", "3d") ?: "3d") }
     LaunchedEffect(Unit) { if (!prefs.getBoolean("player_theme_default_3d_v1", false)) { playerTheme = "3d"; prefs.edit().putString("player_theme", "3d").putBoolean("player_theme_default_3d_v1", true).apply() } }
     var swipeTabsEnabled by remember { mutableStateOf(true) }
-    var backgroundMode by remember { mutableStateOf(prefs.getString("background_mode", "per_tab") ?: "per_tab") }
+    var backgroundMode by remember { mutableStateOf((prefs.getString("background_mode", "per_tab") ?: "per_tab").let { if (it == "continuous") "panoramic" else it }) }
     var globalBackground by remember { mutableStateOf(prefs.getString("global_background", "") ?: "") }
     var panoramaVerticalPosition by remember { mutableFloatStateOf(prefs.getFloat("panorama_vertical_position", 0.5f).coerceIn(0f, 1f)) }
     var backgroundPickerTab by remember { mutableStateOf("home") }
@@ -2047,7 +2047,7 @@ private fun Tile(title: String, count: String, icon: androidx.compose.ui.graphic
 }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit, move: (Int, Int) -> Unit, modifier: Modifier = Modifier, selectedIds: Set<Long> = emptySet(), onToggleSelect: ((Track) -> Unit)? = null, circular: Boolean = false) {
+private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit, move: (Int, Int) -> Unit, modifier: Modifier = Modifier, selectedIds: Set<Long> = emptySet(), onToggleSelect: ((Track) -> Unit)? = null, circular: Boolean = false, cardColor: Color = th.panel, cardAlpha: Float = 1f) {
     var draggingId by remember { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
     val currentMove by rememberUpdatedState(move)
@@ -2072,7 +2072,7 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
                         when {
                             isDragging -> th.accent.copy(alpha = 0.38f)
                             current?.id == t.id -> th.accent.copy(alpha = 0.24f)
-                            else -> Color.Transparent
+                            else -> cardColor.copy(alpha = cardAlpha)
                         }
                     )
                     .pointerInput(t.id) {
@@ -2179,7 +2179,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                     rows.chunked(4).forEachIndexed { rowIndex, group ->
                         Row(Modifier.fillMaxWidth().padding(start = if (rowIndex % 2 == 0) 0.dp else 48.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                             group.forEach { t ->
-                                Column(Modifier.width(112.dp).clip(RoundedCornerShape(18.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = .18f) else th.panel).clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(Modifier.width(112.dp).clip(RoundedCornerShape(18.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = .18f) else th.panel.copy(alpha = cardAlpha)).clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box {
                                         Art(t, Modifier.size(76.dp), th, circular)
                                         if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
@@ -2193,7 +2193,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                 }
             }
         }
-        else -> TrackRows(rows, current, th, play, menu, move, modifier, selectedIds, onToggleSelect, circular)
+        else -> TrackRows(rows, current, th, play, menu, move, modifier, selectedIds, onToggleSelect, circular, cardColor, cardAlpha)
     }
 }
 
