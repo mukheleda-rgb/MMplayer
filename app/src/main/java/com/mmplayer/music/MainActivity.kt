@@ -1465,6 +1465,65 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             confirmButton = { TextButton(onClick = { showFoldersDialog = false }) { Text(tr("تم", "Done")) } }
         )
     }
+    if (playerSettingsDialog) {
+        AlertDialog(
+            containerColor = th.panel, titleContentColor = th.primaryText, textContentColor = th.secondaryText,
+            onDismissRequest = { playerSettingsDialog = false },
+            title = { Text(tr("مظهر المشغل والمؤثرات", "Player appearance & effects")) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+                    Text(tr("واجهات المشغل", "Player designs"), color = th.accent, fontWeight = FontWeight.Bold)
+                    listOf(
+                        "3d" to tr("ثلاثي الأبعاد", "3D"),
+                        "glass" to tr("زجاجي", "Glass"),
+                        "neon" to tr("نيون", "Neon"),
+                        "cinematic" to tr("سينمائي", "Cinematic"),
+                        "wave" to tr("موجات صوتية", "Waveform"),
+                        "luxury" to tr("فاخر", "Luxury"),
+                        "cassette" to tr("كاسيت", "Cassette"),
+                        "vinyl" to tr("أسطوانة", "Vinyl"),
+                        "ambient" to tr("محيطي", "Ambient"),
+                        "minimal" to tr("بسيط", "Minimal")
+                    ).forEach { (value, label) ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (playerTheme == value) th.accent.copy(alpha = .16f) else Color.Transparent).clickable { playerTheme = value; prefs.edit().putString("player_theme", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, color = primaryText, modifier = Modifier.weight(1f))
+                            if (playerTheme == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
+                        }
+                    }
+                    Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
+                    Text(tr("حركة انتقال الملفات", "Track transition"), color = th.accent, fontWeight = FontWeight.Bold)
+                    listOf(
+                        "slide" to tr("انزلاق", "Slide"),
+                        "accordion" to tr("أكورديون", "Accordion"),
+                        "blur" to tr("ضبابي", "Blur"),
+                        "3d" to tr("ثلاثي الأبعاد", "3D flip"),
+                        "fade" to tr("تلاشي", "Fade"),
+                        "stack" to tr("تكديس البطاقات", "Card stack"),
+                        "rise" to tr("صعود", "Rise"),
+                        "drop" to tr("هبوط", "Drop"),
+                        "bounce" to tr("ارتداد", "Bounce"),
+                        "ripple" to tr("تموّج", "Ripple")
+                    ).forEach { (value, label) ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (playerEffect == value) th.accent.copy(alpha = .16f) else Color.Transparent).clickable { playerEffect = value; prefs.edit().putString("player_effect", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, color = primaryText, modifier = Modifier.weight(1f))
+                            if (playerEffect == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
+                        }
+                    }
+                    Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
+                    Text(tr("التلاشي الصوتي بين المقاطع", "Audio fade between tracks"), color = th.accent, fontWeight = FontWeight.Bold)
+                    Text(if (fadeDurationMs == 0L) tr("متوقف", "Off") else "${fadeDurationMs / 1000f}s", color = primaryText)
+                    Slider(value = fadeDurationMs.toFloat(), onValueChange = { setFadeDuration((it / 500f).toLong() * 500L) }, valueRange = 0f..8000f, steps = 15)
+                    Text(tr("المعادل الصوتي وتعزيز الجهير", "Equalizer & bass boost"), color = th.accent, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { playerSettingsDialog = false; equalizerDialog = true }) {
+                        Icon(Icons.Rounded.Equalizer, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("فتح المعادل الصوتي", "Open equalizer"))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { playerSettingsDialog = false }) { Text(tr("تم", "Done")) } }
+        )
+    }
     if (equalizerDialog) {
         AlertDialog(
             containerColor = th.panel, titleContentColor = th.primaryText, textContentColor = th.secondaryText, iconContentColor = th.accent,
@@ -1487,7 +1546,17 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        listOf("Bass" to listOf(900, 600, 0, 0, 200), "Rock" to listOf(500, 200, -200, 500, 800), "Pop" to listOf(-100, 300, 700, 200, -100), "Classical" to listOf(400, 200, -100, 300, 500), "Flat" to listOf(0, 0, 0, 0, 0)).forEach { (name, values) ->
+                        listOf(
+                            "Bass Boost" to listOf(1400, 900, 100, 0, -100),
+                            "Jazz" to listOf(500, 200, -200, 300, 700),
+                            "Hip-Hop" to listOf(1200, 700, 100, 300, 500),
+                            "Dance" to listOf(900, 400, 100, 500, 900),
+                            "Vocal" to listOf(-300, 100, 700, 600, 100),
+                            "Classic" to listOf(400, 200, -100, 300, 500),
+                            "Rock" to listOf(500, 200, -200, 500, 800),
+                            "Pop" to listOf(-100, 300, 700, 200, -100),
+                            "Flat" to listOf(0, 0, 0, 0, 0)
+                        ).forEach { (name, values) ->
                             TextButton(onClick = { values.forEachIndexed { index, value -> if (index < equalizerLevels.size) setEqualizerBand(index, value.coerceIn(equalizerRange.first, equalizerRange.last)) }; setEqualizerEnabled(true) }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text(name, fontSize = 10.sp, color = th.accent) }
                         }
                     }
@@ -1650,6 +1719,9 @@ private fun trackTransition(effect: String): AnimatedContentTransitionScope<Trac
         "bounce" -> (slideInHorizontally(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) { it / 2 } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(170)) { -it / 5 } + fadeOut(tween(140)))
         "ripple" -> (fadeIn(tween(260)) + scaleIn(initialScale = 0.90f, animationSpec = tween(260))) togetherWith (fadeOut(tween(170)) + scaleOut(targetScale = 1.04f, animationSpec = tween(170)))
         "shutter" -> (slideInHorizontally(tween(180)) { it } + fadeIn(tween(140))) togetherWith (slideOutHorizontally(tween(150)) { -it } + fadeOut(tween(110)))
+        "accordion" -> (slideInVertically(tween(280)) { it / 2 } + scaleIn(initialScale = 0.82f, animationSpec = tween(280)) + fadeIn(tween(220))) togetherWith (slideOutVertically(tween(190)) { -it / 3 } + scaleOut(targetScale = 0.86f, animationSpec = tween(190)) + fadeOut(tween(150)))
+        "3d" -> (slideInHorizontally(tween(280)) { it / 2 } + scaleIn(initialScale = 0.78f, animationSpec = tween(280)) + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(200)) { -it / 3 } + scaleOut(targetScale = 0.84f, animationSpec = tween(200)) + fadeOut(tween(150)))
+        "stack" -> (slideInHorizontally(tween(260)) { it / 3 } + scaleIn(initialScale = 0.88f, animationSpec = tween(260)) + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(180)) { -it / 5 } + scaleOut(targetScale = 0.92f, animationSpec = tween(180)) + fadeOut(tween(140)))
         else -> (fadeIn(tween(200)) + scaleIn(initialScale = 0.97f, animationSpec = tween(200))) togetherWith fadeOut(tween(140))
     }
 }
@@ -1701,6 +1773,8 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         "cinematic" -> Color(0xFF090A10)
         "wave" -> Color(0xFF0B1720)
         "minimal" -> Color(0xFF101114)
+        "luxury" -> Color(0xFF17130D)
+        "ambient" -> if (track.quran) Color(0xFF102923) else Color(0xFF17142C)
         "cassette" -> Color(0xFF17130F)
         "vinyl" -> Color(0xFF0D0D12)
         else -> th.bg
@@ -1713,6 +1787,8 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         "cassette" -> Color(0xFFE2A56D)
         "vinyl" -> Color(0xFFB8A0FF)
         "minimal" -> Color(0xFFE5E7EB)
+        "luxury" -> Color(0xFFD6B56D)
+        "ambient" -> if (track.quran) Color(0xFF71D6B2) else Color(0xFFB49AFF)
         else -> th.accent
     }
     var reelAngle by remember { mutableFloatStateOf(0f) }
@@ -1742,11 +1818,11 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
             }
             PlayerNeighborCard(queue.getOrNull(carouselIndex + 1), th, false, { next() }, Modifier.width(58.dp).height(104.dp))
         }
-        if (playerTheme == "wave" || playerTheme == "neon") WaveformBars(playing, playerAccent, Modifier.fillMaxWidth().height(40.dp).padding(top = 8.dp))
+        if (playerTheme == "wave" || playerTheme == "neon" || playerTheme == "ambient") WaveformBars(playing, playerAccent, Modifier.fillMaxWidth().height(40.dp).padding(top = 8.dp))
         Spacer(Modifier.height(24.dp))
         AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "now-playing-track") { animatedTrack ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(animatedTrack.title, color = th.primaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(animatedTrack.title, color = th.primaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Clip)
                 Text(animatedTrack.artist, color = th.secondaryText, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -1785,7 +1861,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
                 }, color = if (repeatMode != Player.REPEAT_MODE_OFF) th.accent else Color.LightGray)
             }
         }
-        IconButton(onClick = openEqualizer) { Icon(Icons.Rounded.Equalizer, null, tint = playerAccent) }
+        TextButton(onClick = openEqualizer) { Icon(Icons.Rounded.Tune, null, tint = playerAccent); Spacer(Modifier.width(5.dp)); Text(if (ar) "المظهر والمؤثرات" else "Appearance & effects", color = playerAccent) }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (ar) "قائمة التشغيل الحالية" else "Current playlist", color = th.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -1808,7 +1884,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
                 ) {
                     Art(item, Modifier.size(68.dp), th)
                     Spacer(Modifier.height(5.dp))
-                    Text(item.title, color = if (item.id == track.id) th.accent else th.primaryText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(item.title, color = if (item.id == track.id) th.accent else th.primaryText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Text(item.artist, color = th.secondaryText, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     if (item.id == track.id) Icon(Icons.Rounded.GraphicEq, null, tint = th.accent, modifier = Modifier.size(15.dp))
                 }
@@ -1836,7 +1912,7 @@ private fun PlayerNeighborCard(track: Track?, th: AppTheme, selected: Boolean, o
                 scaleY = -1f
                 alpha = 0.20f
             }, th)
-            Text(track.title, color = th.secondaryText, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.title, color = th.secondaryText, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
         }
     }
 }
@@ -1967,7 +2043,7 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
                     if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) })
                     Art(t, Modifier.size(46.dp), th, circular)
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                        Text(t.title, color = if (current?.id == t.id) th.accent else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(t.title, color = if (current?.id == t.id) th.accent else Color.White, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
                         Text(t.artist + " • " + time(t.duration), color = th.secondaryText, fontSize = 11.sp, maxLines = 1)
                     }
                 }
@@ -2018,7 +2094,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                         Art(t, Modifier.fillMaxWidth().aspectRatio(1f), th, circular)
                         if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
                     }
-                    Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                    Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
                     Text(time(t.duration), color = th.secondaryText, fontSize = 10.sp)
                     IconButton(onClick = { menu(t) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreVert, null, tint = th.secondaryText) }
                 }
