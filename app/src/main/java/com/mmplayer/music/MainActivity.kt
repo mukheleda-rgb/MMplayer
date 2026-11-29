@@ -598,7 +598,7 @@ private fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier 
                     blurRadius = 17f
                 )
             ),
-            fontSize = 23.sp,
+            fontSize = 28.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 0.1.sp,
             maxLines = 1,
@@ -863,7 +863,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     }
                     NavigationBar(containerColor = th.panel) {
                         listOf(Triple("home", Icons.Rounded.Home, tr("الرئيسية", "Home")), Triple("music", Icons.Rounded.MusicNote, tr("الموسيقى", "Music")), Triple("quran", Icons.Rounded.MenuBook, tr("القرآن", "Quran")), Triple("lists", Icons.Rounded.QueueMusic, tr("قوائمي", "Playlists")), Triple("settings", Icons.Rounded.Settings, tr("الإعدادات", "Settings"))).forEach { item ->
-                            NavigationBarItem(selected = tabKeys[pagerState.currentPage.coerceIn(tabKeys.indices)] == item.first, onClick = { tab = item.first }, icon = { AnimatedContent(targetState = tab == item.first, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav-icon") { active -> Icon(item.second, null, tint = if (active) th.accent else Color.LightGray) } }, label = { Text(item.third, fontSize = 9.sp) })
+                            NavigationBarItem(selected = tabKeys[pagerState.currentPage.coerceIn(tabKeys.indices)] == item.first, onClick = { tab = item.first }, icon = { AnimatedContent(targetState = tab == item.first, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav-icon") { active -> Icon(item.second, null, tint = if (active) th.accent else Color.LightGray) } }, label = { Text(item.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) })
                         }
                     }
                 }
@@ -923,12 +923,12 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     when (activeTab) {
                         "settings" -> {
                             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-                            Text(tr("الإعدادات", "Settings"), color = primaryText, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 12.dp))
-                            SettingsCategoryCard(tr("المظهر واللغة", "Appearance & language"), tr("اختيار اللغة ولون التطبيق والثيم", "Choose language, app color and theme"), Icons.Rounded.Palette, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { settingsSection = "appearance" }
-                            SettingsCategoryCard(tr("عرض المكتبة", "Library display"), tr("قائمة أو شبكة، وشكل الأغلفة", "List or grid, and artwork shape"), Icons.Rounded.GridView, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { settingsSection = "library" }
-                            SettingsCategoryCard(tr("الخلفيات والمؤثرات", "Backgrounds & effects"), tr("خلفية لكل تبويب أو خلفية مشتركة أو بانورامية", "Per-tab, shared or panoramic backgrounds"), Icons.Rounded.Wallpaper, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { settingsSection = "backgrounds" }
-                            SettingsCategoryCard(tr("الصوت والتشغيل", "Audio & playback"), tr("الموازن الصوتي والتكرار والتشغيل العشوائي", "Equalizer, repeat and shuffle"), Icons.Rounded.Equalizer, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { settingsSection = "playback" }
-                            SettingsCategoryCard(tr("مكتبة الصوت", "Audio library"), tr("تحديث وفحص ملفات الصوت في الهاتف", "Refresh and scan audio files on your phone"), Icons.Rounded.LibraryMusic, th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { refresh() }
+                            Text(tr("الإعدادات", "Settings"), color = primaryText, fontWeight = FontWeight.Bold, fontSize = 26.sp, modifier = Modifier.padding(bottom = 12.dp))
+                            SettingsCategoryCard(tr("المظهر واللغة", "Appearance & language"), tr("اختيار اللغة ولون التطبيق والثيم", "Choose language, app color and theme"), Icons.Rounded.Palette, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { settingsSection = "appearance" }
+                            SettingsCategoryCard(tr("عرض المكتبة", "Library display"), tr("قائمة أو شبكة، وشكل الأغلفة", "List or grid, and artwork shape"), Icons.Rounded.GridView, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { settingsSection = "library" }
+                            SettingsCategoryCard(tr("الخلفيات والمؤثرات", "Backgrounds & effects"), tr("خلفية لكل تبويب أو خلفية مشتركة أو بانورامية", "Per-tab, shared or panoramic backgrounds"), Icons.Rounded.Wallpaper, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { settingsSection = "backgrounds" }
+                            SettingsCategoryCard(tr("الصوت والتشغيل", "Audio & playback"), tr("الموازن الصوتي والتكرار والتشغيل العشوائي", "Equalizer, repeat and shuffle"), Icons.Rounded.Equalizer, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { settingsSection = "playback" }
+                            SettingsCategoryCard(tr("مكتبة الصوت", "Audio library"), tr("تحديث وفحص ملفات الصوت في الهاتف", "Refresh and scan audio files on your phone"), Icons.Rounded.LibraryMusic, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { refresh() }
                             }
                         }
                         "lists" -> {
@@ -969,7 +969,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                             gridItems(lists.keys.toList(), key = { it }) { name ->
                                                 Column(
                                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                                        .background(th.panel.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }
+                                                        .background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }
                                                         .padding(12.dp),
                                                     horizontalAlignment = Alignment.CenterHorizontally
                                                 ) {
@@ -1096,27 +1096,27 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("الموسيقى", "Music"), visibleTracks.count { !it.quran }.toString(), Icons.Rounded.MusicNote, visibleTracks.filter { !it.quran }.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { tab = "music" }
-                                    HomeDashboardTile(tr("القرآن", "Quran"), visibleTracks.count { it.quran }.toString(), Icons.Rounded.MenuBook, visibleTracks.filter { it.quran }.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { tab = "quran" }
+                                    HomeDashboardTile(tr("الموسيقى", "Music"), visibleTracks.count { !it.quran }.toString(), Icons.Rounded.MusicNote, visibleTracks.filter { !it.quran }.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { tab = "music" }
+                                    HomeDashboardTile(tr("القرآن", "Quran"), visibleTracks.count { it.quran }.toString(), Icons.Rounded.MenuBook, visibleTracks.filter { it.quran }.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { tab = "quran" }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { tab = "most" }
-                                    HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) { tab = "recent" }
+                                    HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { tab = "most" }
+                                    HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { tab = "recent" }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("المفضلة", "Favorites"), favorites.size.toString(), Icons.Rounded.Favorite, favorites.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) {
+                                    HomeDashboardTile(tr("المفضلة", "Favorites"), favorites.size.toString(), Icons.Rounded.Favorite, favorites.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) {
                                         favoritesOnly = true
                                         tab = "music"
                                     }
-                                    HomeDashboardTile(tr("مزيجك الذكي", "Smart mix"), smartMix.size.toString(), Icons.Rounded.AutoAwesome, smartMix.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f) {
+                                    HomeDashboardTile(tr("مزيجك الذكي", "Smart mix"), smartMix.size.toString(), Icons.Rounded.AutoAwesome, smartMix.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) {
                                         if (smartMix.isNotEmpty()) play(smartMix.first(), smartMix)
                                         else Toast.makeText(ctx, tr("أضف ملفات موسيقية أولاً", "Add music files first"), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = th.panel), shape = RoundedCornerShape(18.dp)) {
+                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)), shape = RoundedCornerShape(18.dp)) {
                                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (last != null) Art(last, Modifier.size(54.dp), th) else Icon(Icons.Rounded.History, null, tint = th.accent, modifier = Modifier.size(48.dp))
                                         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
@@ -1130,17 +1130,29 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     }
                                 }
                             Text(tr("الأكثر تشغيلًا", "Most played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                            HomeTrackStrip(popular, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
+                            HomeTrackStrip(popular, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, gridCardColor)
                             Text(tr("المضاف حديثاً", "Recently added"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                            HomeTrackStrip(recent, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
+                            HomeTrackStrip(recent, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, gridCardColor)
                             if (recentlyPlayed.isNotEmpty()) {
                                 Text(tr("استمع إليها مجدداً", "Recently played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                                HomeTrackStrip(recentlyPlayed, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it })
+                                HomeTrackStrip(recentlyPlayed, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, gridCardColor)
                             }
                             }
                         }
-                        "most" -> TrackRows(visibleTracks.sortedByDescending { playCounts[it.id] ?: 0 }.filter { (playCounts[it.id] ?: 0) > 0 }.take(10), current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, { _, _ -> })
-                        "recent" -> TrackRows(visibleTracks.sortedByDescending { it.added }.take(10), current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, { _, _ -> })
+                        "most" -> {
+                            val rows = visibleTracks.sortedByDescending { playCounts[it.id] ?: 0 }.filter { (playCounts[it.id] ?: 0) > 0 }.take(10)
+                            Column(Modifier.fillMaxSize()) {
+                                GlowingSectionTitle(tr("الأكثر تشغيلًا", "Most played"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp))
+                                TrackLibraryView(rows, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, { _, _ -> }, libraryLayout, artworkShape, selectedTrackIds, null, Modifier.weight(1f).fillMaxWidth(), gridCardColor, if (cardTransparencyEnabled) gridCardAlpha else 1f)
+                            }
+                        }
+                        "recent" -> {
+                            val rows = visibleTracks.sortedByDescending { it.added }.take(10)
+                            Column(Modifier.fillMaxSize()) {
+                                GlowingSectionTitle(tr("أُضيفت حديثاً", "Recently added"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp))
+                                TrackLibraryView(rows, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, { _, _ -> }, libraryLayout, artworkShape, selectedTrackIds, null, Modifier.weight(1f).fillMaxWidth(), gridCardColor, if (cardTransparencyEnabled) gridCardAlpha else 1f)
+                            }
+                        }
                         else -> {
                                 val collapsibleLibraryHeader = activeTab == "music" || activeTab == "quran" || activeTab == "playlist"
                                 var libraryHeaderHeightPx by remember(activeTab) { mutableIntStateOf(0) }
@@ -1177,7 +1189,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     if (activeTab == "quran") {
                                         val lastQuran = pageBase.firstOrNull { it.id == prefs.getLong("last_quran_track_id", -1L) }
                                         if (lastQuran != null) {
-                                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(th.panel).clickable { play(lastQuran, pageBase) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { play(lastQuran, pageBase) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 Art(lastQuran, Modifier.size(46.dp), th)
                                                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                                     Text(tr("متابعة الاستماع", "Continue listening"), color = th.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -2237,8 +2249,8 @@ private fun MiraBrandBackdrop(effect: String, th: AppTheme, glow: Float, modifie
 }
 
 @Composable
-private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, th: AppTheme, cardAlpha: Float = 1f, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = th.panel.copy(alpha = cardAlpha)), shape = RoundedCornerShape(16.dp)) {
+private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, th: AppTheme, cardAlpha: Float = 1f, cardColor: Color = th.panel, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = cardColor.copy(alpha = cardAlpha)), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = th.accent, modifier = Modifier.size(28.dp))
             Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
@@ -2251,8 +2263,8 @@ private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx
 }
 
 @Composable
-private fun HomeDashboardTile(title: String, count: String, icon: androidx.compose.ui.graphics.vector.ImageVector, covers: List<Track>, modifier: Modifier, th: AppTheme, cardAlpha: Float = 1f, click: () -> Unit) {
-    Card(modifier.height(112.dp).clickable { click() }, colors = CardDefaults.cardColors(containerColor = th.panel.copy(alpha = cardAlpha)), shape = RoundedCornerShape(18.dp)) {
+private fun HomeDashboardTile(title: String, count: String, icon: androidx.compose.ui.graphics.vector.ImageVector, covers: List<Track>, modifier: Modifier, th: AppTheme, cardAlpha: Float = 1f, cardColor: Color = th.panel, click: () -> Unit) {
+    Card(modifier.height(112.dp).clickable { click() }, colors = CardDefaults.cardColors(containerColor = cardColor.copy(alpha = cardAlpha)), shape = RoundedCornerShape(18.dp)) {
         Box(Modifier.fillMaxSize().padding(12.dp)) {
             Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy((-18).dp)) {
                 covers.take(3).forEachIndexed { index, track ->
@@ -2273,10 +2285,10 @@ private fun HomeDashboardTile(title: String, count: String, icon: androidx.compo
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun HomeTrackStrip(rows: List<Track>, current: Track?, th: AppTheme, cardAlpha: Float = 1f, play: (Track) -> Unit, menu: (Track) -> Unit) {
+private fun HomeTrackStrip(rows: List<Track>, current: Track?, th: AppTheme, cardAlpha: Float = 1f, play: (Track) -> Unit, menu: (Track) -> Unit, cardColor: Color = th.panel) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
         items(rows, key = { it.id }) { t ->
-            Column(Modifier.width(112.dp).clip(RoundedCornerShape(13.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = 0.22f) else th.panel.copy(alpha = cardAlpha)).combinedClickable(onClick = { play(t) }, onLongClick = { menu(t) }).padding(8.dp)) {
+            Column(Modifier.width(112.dp).clip(RoundedCornerShape(13.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = 0.22f) else cardColor.copy(alpha = cardAlpha)).combinedClickable(onClick = { play(t) }, onLongClick = { menu(t) }).padding(8.dp)) {
                 Art(t, Modifier.size(92.dp).align(Alignment.CenterHorizontally), th)
                 Text(t.title, color = th.primaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
                 Text(t.artist, color = th.secondaryText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2298,7 +2310,7 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val listState = rememberLazyListState()
     val currentMove by rememberUpdatedState(move)
-    LazyColumn(modifier = modifier.fillMaxWidth(), state = listState, verticalArrangement = Arrangement.Center) {
+    LazyColumn(modifier = modifier.fillMaxWidth(), state = listState, contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
         items(rows, key = { it.id }) { t ->
             val isDragging = draggingId == t.id
             Row(
