@@ -24,6 +24,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.*
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -619,9 +620,10 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var lang by remember { mutableStateOf(prefs.getString("lang", "ar") ?: "ar") }
     var themeNo by remember { mutableIntStateOf(prefs.getInt("theme", 0).coerceIn(0, 9)) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "dark") ?: "dark") }
-    var libraryLayout by remember { mutableStateOf((prefs.getString("library_layout", "list") ?: "list").let { if (it == "free") "grid" else it }) }
+    var libraryLayout by remember { mutableStateOf((prefs.getString("library_layout", "grid") ?: "grid").let { if (it == "free") "grid" else it }) }
     var artworkShape by remember { mutableStateOf(prefs.getString("artwork_shape", "square") ?: "square") }
     var gridCardAlpha by remember { mutableFloatStateOf(prefs.getFloat("grid_card_alpha", 0.78f).coerceIn(0.10f, 1f)) }
+    var cardTransparencyEnabled by remember { mutableStateOf(prefs.getBoolean("card_transparency_enabled", false)) }
     var gridCardColorMode by remember { mutableStateOf(prefs.getString("grid_card_color_mode", "background") ?: "background") }
     var gridCardCustomColor by remember { mutableLongStateOf(prefs.getLong("grid_card_custom_color", 0xFF294052L)) }
     var selectedTrackIds by remember { mutableStateOf(setOf<Long>()) }
@@ -656,8 +658,10 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         if (t.quran) editor.putLong("last_quran_track_id", t.id)
         editor.apply()
     } }
-    var hiddenFolders by remember { mutableStateOf(runCatching { val a = JSONArray(prefs.getString("hidden_folders", "[]") ?: "[]"); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrDefault(emptySet())) }
+    var hiddenFoldersMusic by remember { mutableStateOf(runCatching { val a = JSONArray(prefs.getString("hidden_folders_music", "[]") ?: "[]"); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrDefault(emptySet())) }
+    var hiddenFoldersQuran by remember { mutableStateOf(runCatching { val a = JSONArray(prefs.getString("hidden_folders_quran", "[]") ?: "[]"); (0 until a.length()).map { a.getString(it) }.toSet() }.getOrDefault(emptySet())) }
     var showFoldersDialog by remember { mutableStateOf(false) }
+    var folderDialogTab by remember { mutableStateOf("music") }
     var selectedFolder by remember { mutableStateOf("") }
     var editingTrack by remember { mutableStateOf<Track?>(null) }
     var editTitle by remember { mutableStateOf("") }
@@ -667,10 +671,12 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var metadataEdits by remember { mutableStateOf(runCatching { val j = JSONObject(prefs.getString("track_metadata_edits", "{}") ?: "{}"); buildMap<Long, JSONObject> { j.keys().forEach { put(it.toLong(), j.getJSONObject(it)) } } }.getOrDefault(emptyMap())) }
     val editCoverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }; editCover = uri } }
     var settingsSection by remember { mutableStateOf("") }
+    var playerSettingsDialog by remember { mutableStateOf(false) }
     var playerEffect by remember { mutableStateOf(prefs.getString("player_effect", "glow") ?: "glow") }
     var playerTheme by remember { mutableStateOf(prefs.getString("player_theme", "3d") ?: "3d") }
     LaunchedEffect(Unit) { if (!prefs.getBoolean("player_theme_default_3d_v1", false)) { playerTheme = "3d"; prefs.edit().putString("player_theme", "3d").putBoolean("player_theme_default_3d_v1", true).apply() } }
-    var swipeTabsEnabled by remember { mutableStateOf(prefs.getBoolean("swipe_tabs", true)) }
+    var backgroundMode by remember { mutableStateOf(prefs.getString("background_mode", "per_tab") ?: "per_tab") }
+    var globalBackground by remember { mutableStateOf(prefs.getString("global_background", "") ?: "") }
     var backgroundPickerTab by remember { mutableStateOf("home") }
     val tabKeys = listOf("home", "music", "quran", "lists", "settings")
     val pagerState = rememberPagerState(initialPage = tabKeys.indexOf(if (tab == "playlist") "lists" else tab).coerceAtLeast(0), pageCount = { tabKeys.size })
@@ -687,14 +693,15 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         } catch (_: Exception) { Toast.makeText(ctx, "تعذر حفظ الصورة", Toast.LENGTH_SHORT).show() }
     }
     val folderCounts = remember(tracks) { tracks.groupingBy { it.path.substringBeforeLast('/', "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap() }
-    val visibleTracks = remember(tracks, categoryOverrides, hiddenFolders, metadataEdits) { tracks.map { original ->
+    val visibleTracks = remember(tracks, categoryOverrides, metadataEdits) { tracks.map { original ->
         val t = categoryOverrides[original.id]?.let { original.copy(quran = it) } ?: original
         val edit = metadataEdits[t.id]
         if (edit == null) t else t.copy(title = edit.optString("title", t.title), artist = edit.optString("artist", t.artist), albumName = edit.optString("album", t.albumName), customCover = edit.optString("cover").takeIf { it.isNotBlank() }?.let(Uri::parse) ?: t.customCover)
-    }.filter { it.path.substringBeforeLast('/', "").ifBlank { "Unknown folder" } !in hiddenFolders } }
+    } }
     val darkMode = when (themeMode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
     val baseTheme = appThemes[themeNo]
-    val th = if (darkMode) baseTheme else baseTheme.copy(bg = Color(0xFFF3F5F8), panel = Color.White, second = Color(0xFF596575))
+    val baseTh = if (darkMode) baseTheme else baseTheme.copy(bg = Color(0xFFF3F5F8), panel = Color.White, second = Color(0xFF596575))
+    val th = baseTh.copy(panel = baseTh.panel.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f))
     val primaryText = th.primaryText
     val secondaryText = th.secondaryText
     val ar = lang == "ar"
@@ -730,9 +737,10 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     }
 
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel) else lightColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel, onSurface = primaryText, onBackground = primaryText)) {
-        val canHandleBack = expanded || equalizerDialog || showFoldersDialog || settingsSection.isNotBlank() || dialog.isNotBlank() || selected != null || pendingDeletePlaylist != null || search.isNotBlank() || tab != "home"
+        val canHandleBack = expanded || playerSettingsDialog || equalizerDialog || showFoldersDialog || settingsSection.isNotBlank() || dialog.isNotBlank() || selected != null || pendingDeletePlaylist != null || search.isNotBlank() || tab != "home"
         BackHandler(enabled = canHandleBack) {
             when {
+                playerSettingsDialog -> playerSettingsDialog = false
                 equalizerDialog -> equalizerDialog = false
                 showFoldersDialog -> showFoldersDialog = false
                 settingsSection.isNotBlank() -> settingsSection = ""
@@ -747,7 +755,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         }
         AnimatedContent(targetState = expanded && current != null, transitionSpec = { (fadeIn(tween(230)) + scaleIn(initialScale = 0.94f, animationSpec = tween(230))) togetherWith (fadeOut(tween(170)) + scaleOut(targetScale = 0.97f, animationSpec = tween(170))) }, label = "player-expand-collapse") { showFullPlayer ->
         if (showFullPlayer && current != null) {
-            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { equalizerDialog = true })
+            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true })
         } else {
             Scaffold(containerColor = th.bg, bottomBar = {
                 Column {
@@ -769,7 +777,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize().padding(pad),
-                    userScrollEnabled = swipeTabsEnabled,
+                    userScrollEnabled = true,
                     beyondViewportPageCount = 1,
                     pageSpacing = 0.dp
                 ) { page ->
