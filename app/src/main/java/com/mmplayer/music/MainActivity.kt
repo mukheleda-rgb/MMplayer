@@ -1723,8 +1723,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     }
                     Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                     Text(tr("خلفية شاشة المشغل", "Player screen background"), color = th.accent, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = choosePlayerBackground) { Icon(Icons.Rounded.Image, null); Text(tr("اختيار صورة من الهاتف", "Choose image from phone")) }
-                    if (playerBackgroundImage.isNotBlank()) TextButton(onClick = clearPlayerBackground) { Icon(Icons.Rounded.DeleteOutline, null); Text(tr("إزالة صورة الخلفية", "Remove background image")) }
+                    TextButton(onClick = { playerBackgroundPicker.launch(arrayOf("image/*")) }) { Icon(Icons.Rounded.Image, null); Text(tr("اختيار صورة من الهاتف", "Choose image from phone")) }
+                    if (playerBackgroundImage.isNotBlank()) TextButton(onClick = { playerBackgroundImage = ""; prefs.edit().remove("player_background_image").apply() }) { Icon(Icons.Rounded.DeleteOutline, null); Text(tr("إزالة صورة الخلفية", "Remove background image")) }
                     Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                     Text(tr("التلاشي الصوتي بين المقاطع", "Audio fade between tracks"), color = th.accent, fontWeight = FontWeight.Bold)
                     Text(if (fadeDurationMs == 0L) tr("متوقف", "Off") else "${fadeDurationMs / 1000f}s", color = primaryText)
@@ -2039,8 +2039,13 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         }
     }
 
-    Column(Modifier.fillMaxSize()
-        .background(Brush.verticalGradient(listOf(playerBackground, when (playerTheme) { "3d" -> Color(0xFF202D40); "cinematic" -> Color(0xFF19151D); "vinyl" -> Color(0xFF211B30); else -> playerBackground }, Color(0xFF080A10))))
+    Box(Modifier.fillMaxSize()) {
+        if (playerBackgroundImage.isNotBlank()) {
+            AsyncImage(model = Uri.parse(playerBackgroundImage), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.34f)))
+        }
+        Column(Modifier.fillMaxSize()
+        .background(if (playerBackgroundImage.isBlank()) Brush.verticalGradient(listOf(playerBackground, when (playerTheme) { "3d" -> Color(0xFF202D40); "cinematic" -> Color(0xFF19151D); "vinyl" -> Color(0xFF211B30); else -> playerBackground }, Color(0xFF080A10))) else Brush.verticalGradient(listOf(playerBackground.copy(alpha = .58f), playerBackground.copy(alpha = .64f), Color(0xD9080A10))))
         .drawBehind { if (playerTitleEffect != "none") drawPlayerScreenEffect(playerTitleEffect, playerAccent, screenPhase) }
         .pointerInput(track.id) {
         detectDragGestures(onDragEnd = { if (dy > 85) close() else if (dx < -60) next() else if (dx > 60) previous(); dx = 0f; dy = 0f }) { change, d -> dx += d.x; dy += d.y; change.consume() }
@@ -2144,6 +2149,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
                 }
             }
         }
+    }
     }
 }
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlayerScreenEffect(effect: String, accent: Color, phase: Float) {
