@@ -2380,6 +2380,7 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
     var dragStartIndex by remember { mutableIntStateOf(-1) }
     var dropIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    var dragPointerY by remember { mutableFloatStateOf(0f) }
     val listState = rememberLazyListState()
     val currentMove by rememberUpdatedState(move)
     LazyColumn(modifier = modifier.fillMaxWidth(), state = listState, contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
@@ -2401,6 +2402,7 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
                             onDragStart = {
                                 val index = rows.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
                                 draggingId = t.id; dragStartIndex = index; dropIndex = index; dragOffset = 0f
+                                dragPointerY = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == t.id }?.let { it.offset + it.size / 2f } ?: 0f
                             },
                             onDragEnd = {
                                 val from = dragStartIndex; val to = dropIndex
@@ -2410,17 +2412,20 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
                             onDragCancel = { draggingId = null; dragStartIndex = -1; dropIndex = -1; dragOffset = 0f }
                         ) { change, amount ->
                             dragOffset += amount.y
+                            dragPointerY += amount.y
                             change.consume()
-                            val own = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == t.id }
-                            if (own != null) {
-                                val center = own.offset + own.size / 2f + dragOffset
-                                val target = listState.layoutInfo.visibleItemsInfo.filter { it.key != t.id }
-                                    .minByOrNull { kotlin.math.abs(center - (it.offset + it.size / 2f)) }
-                                if (target != null) {
-                                    val targetCenter = target.offset + target.size / 2f
-                                    dropIndex = (if (center > targetCenter) target.index + 1 else target.index)
-                                        .coerceIn(0, (rows.size - 1).coerceAtLeast(0))
-                                }
+                            val info = listState.layoutInfo
+                            val edge = 76.dp.toPx()
+                            val startEdge = info.viewportStartOffset.toFloat() + edge
+                            val endEdge = info.viewportEndOffset.toFloat() - edge
+                            if (dragPointerY < startEdge) listState.scrollBy(-((startEdge - dragPointerY) * 0.22f).coerceAtLeast(5f))
+                            else if (dragPointerY > endEdge) listState.scrollBy(((dragPointerY - endEdge) * 0.22f).coerceAtLeast(5f))
+                            val target = listState.layoutInfo.visibleItemsInfo.filter { it.key != t.id }
+                                .minByOrNull { kotlin.math.abs(dragPointerY - (it.offset + it.size / 2f)) }
+                            if (target != null) {
+                                val targetCenter = target.offset + target.size / 2f
+                                dropIndex = (if (dragPointerY > targetCenter) target.index + 1 else target.index)
+                                    .coerceIn(0, (rows.size - 1).coerceAtLeast(0))
                             }
                         }
                     }.padding(vertical = 5.dp, horizontal = 7.dp),
@@ -2478,6 +2483,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
             val gridState = rememberLazyGridState()
             var draggingId by remember { mutableStateOf<Long?>(null) }
             var dragOffset by remember { mutableStateOf(Offset.Zero) }
+            var dragPointer by remember { mutableStateOf(Offset.Zero) }
             var dragStartIndex by remember { mutableIntStateOf(-1) }
             var dropIndex by remember { mutableIntStateOf(-1) }
             val currentMove by rememberUpdatedState(move)
@@ -2505,6 +2511,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                                     onDragStart = {
                                         val index = rows.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
                                         draggingId = t.id; dragStartIndex = index; dropIndex = index; dragOffset = Offset.Zero
+                                        dragPointer = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == t.id }?.let { Offset(it.offset.x + it.size.width / 2f, it.offset.y + it.size.height / 2f) } ?: Offset.Zero
                                     },
                                     onDragEnd = {
                                         val from = dragStartIndex; val to = dropIndex
@@ -2514,11 +2521,17 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                                     onDragCancel = { draggingId = null; dragOffset = Offset.Zero; dragStartIndex = -1; dropIndex = -1 }
                                 ) { change, amount ->
                                     dragOffset += amount
+                                    dragPointer += amount
                                     change.consume()
+                                    val info = gridState.layoutInfo
+                                    val edge = 78.dp.toPx()
+                                    val startEdge = info.viewportStartOffset.toFloat() + edge
+                                    val endEdge = info.viewportEndOffset.toFloat() - edge
+                                    if (dragPointer.y < startEdge) gridState.scrollBy(-((startEdge - dragPointer.y) * 0.22f).coerceAtLeast(5f))
+                                    else if (dragPointer.y > endEdge) gridState.scrollBy(((dragPointer.y - endEdge) * 0.22f).coerceAtLeast(5f))
+                                    val x = dragPointer.x
+                                    val y = dragPointer.y
                                     val visible = gridState.layoutInfo.visibleItemsInfo
-                                    val own = visible.firstOrNull { it.key == t.id } ?: return@detectDragGesturesAfterLongPress
-                                    val x = own.offset.x + own.size.width / 2f + dragOffset.x
-                                    val y = own.offset.y + own.size.height / 2f + dragOffset.y
                                     val target = visible.filter { it.key != t.id }.minByOrNull { item ->
                                         val dx = x - (item.offset.x + item.size.width / 2f)
                                         val dy = y - (item.offset.y + item.size.height / 2f)
