@@ -724,7 +724,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             playerBackgroundImage = uri.toString()
             prefs.edit().putString("player_background_image", playerBackgroundImage).apply()
-        }.onFailure { Toast.makeText(ctx, tr("تعذر حفظ خلفية المشغل", "Unable to save player background"), Toast.LENGTH_SHORT).show() }
+        }.onFailure { Toast.makeText(ctx, "تعذر حفظ خلفية المشغل", Toast.LENGTH_SHORT).show() }
     }
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching {
