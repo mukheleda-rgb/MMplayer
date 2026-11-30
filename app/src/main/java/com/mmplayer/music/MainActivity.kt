@@ -581,7 +581,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { equalizer?.release(); controllerFuture?.let { MediaController.releaseFuture(it) }; controllerFuture = null; super.onDestroy() }
 }
 @Composable
-private fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier = Modifier) {
+private fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier = Modifier, fontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif) {
     val transition = rememberInfiniteTransition(label = "sectionTitleGlow")
     val glow by transition.animateFloat(
         initialValue = 0.35f,
@@ -593,6 +593,7 @@ private fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier 
         Text(
             title,
             style = androidx.compose.ui.text.TextStyle(
+                fontFamily = fontFamily,
                 brush = Brush.linearGradient(listOf(th.accent, th.second, th.accent)),
                 shadow = androidx.compose.ui.graphics.Shadow(
                     color = th.accent.copy(alpha = glow * 0.72f),
@@ -633,6 +634,14 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var appFontChoice by remember { mutableStateOf(prefs.getString("app_font_choice", "default") ?: "default") }
     var customFontFamily by remember { mutableStateOf<androidx.compose.ui.text.font.FontFamily?>(null) }
     LaunchedEffect(Unit) { val file = java.io.File(ctx.filesDir, "mira_custom_font"); if (file.exists()) customFontFamily = runCatching { androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.createFromFile(file)) }.getOrNull() }
+    val selectedAppFontFamily = when (appFontChoice) {
+        "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+        "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
+        "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
+        "custom" -> customFontFamily ?: androidx.compose.ui.text.font.FontFamily.SansSerif
+        "condensed" -> androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
+        else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+    }
     var gridCardColorMode by remember { mutableStateOf(prefs.getString("grid_card_color_mode", "background") ?: "background") }
     var gridCardCustomColor by remember { mutableLongStateOf(prefs.getLong("grid_card_custom_color", 0xFF294052L)) }
     var selectedTrackIds by remember { mutableStateOf(setOf<Long>()) }
@@ -785,7 +794,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     MaterialTheme(
         colorScheme = if (darkMode) darkColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel) else lightColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel, onSurface = primaryText, onBackground = primaryText),
         typography = androidx.compose.material3.Typography().let { base ->
-            val family = when (appFontChoice) {
+            val family = selectedAppFontFamily
+            /* selected app typeface is shared by page headings and navigation labels */
+            val legacyFamily = when (appFontChoice) {
                 "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
                 "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
                 "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
@@ -945,7 +956,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                         "lists" -> {
                             Column(Modifier.fillMaxSize()) {
-                                GlowingSectionTitle(tr("قوائم التشغيل", "Playlists"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp))
+                                GlowingSectionTitle(tr("قوائم التشغيل", "Playlists"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), selectedAppFontFamily)
                                 if (lists.isEmpty()) {
                                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -1154,14 +1165,14 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         "most" -> {
                             val rows = visibleTracks.sortedByDescending { playCounts[it.id] ?: 0 }.filter { (playCounts[it.id] ?: 0) > 0 }.take(10)
                             Column(Modifier.fillMaxSize()) {
-                                GlowingSectionTitle(tr("الأكثر تشغيلًا", "Most played"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp))
+                                GlowingSectionTitle(tr("الأكثر تشغيلًا", "Most played"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), selectedAppFontFamily)
                                 TrackLibraryView(rows, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, { _, _ -> }, libraryLayout, artworkShape, selectedTrackIds, null, Modifier.weight(1f).fillMaxWidth(), gridCardColor, if (cardTransparencyEnabled) gridCardAlpha else 1f)
                             }
                         }
                         "recent" -> {
                             val rows = visibleTracks.sortedByDescending { it.added }.take(10)
                             Column(Modifier.fillMaxSize()) {
-                                GlowingSectionTitle(tr("أُضيفت حديثاً", "Recently added"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp))
+                                GlowingSectionTitle(tr("أُضيفت حديثاً", "Recently added"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), selectedAppFontFamily)
                                 TrackLibraryView(rows, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, { _, _ -> }, libraryLayout, artworkShape, selectedTrackIds, null, Modifier.weight(1f).fillMaxWidth(), gridCardColor, if (cardTransparencyEnabled) gridCardAlpha else 1f)
                             }
                         }
@@ -1197,7 +1208,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         ) {
                                 if (activeTab == "music" || activeTab == "quran") {
                                     val sectionTitle = if (activeTab == "quran") tr("القرآن الكريم", "The Holy Quran") else tr("الملفات الموسيقية", "Music Library")
-                                    GlowingSectionTitle(sectionTitle, th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp))
+                                    GlowingSectionTitle(sectionTitle, th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), selectedAppFontFamily)
                                     if (activeTab == "quran") {
                                         // Reciter and folder actions are grouped below the search field.
                                     }
