@@ -874,7 +874,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     }
                     NavigationBar(containerColor = th.panel) {
                         listOf(Triple("home", Icons.Rounded.Home, tr("الرئيسية", "Home")), Triple("music", Icons.Rounded.MusicNote, tr("الموسيقى", "Music")), Triple("quran", Icons.Rounded.MenuBook, tr("القرآن", "Quran")), Triple("lists", Icons.Rounded.QueueMusic, tr("قوائمي", "Playlists")), Triple("settings", Icons.Rounded.Settings, tr("الإعدادات", "Settings"))).forEach { item ->
-                            NavigationBarItem(selected = tabKeys[pagerState.currentPage.coerceIn(tabKeys.indices)] == item.first, onClick = { tab = item.first }, icon = { AnimatedContent(targetState = tab == item.first, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav-icon") { active -> Icon(item.second, null, tint = if (active) th.accent else Color.LightGray) } }, label = { Text(item.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) })
+                            NavigationBarItem(selected = tabKeys[pagerState.currentPage.coerceIn(tabKeys.indices)] == item.first, onClick = { tab = item.first }, icon = { AnimatedContent(targetState = tab == item.first, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav-icon") { active -> Icon(item.second, null, tint = if (active) th.accent else Color.LightGray) } }, label = { Text(item.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = when (appFontChoice) { "serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace; "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive; "custom" -> customFontFamily ?: androidx.compose.ui.text.font.FontFamily.SansSerif; "condensed" -> androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)); else -> androidx.compose.ui.text.font.FontFamily.SansSerif }) })
                         }
                     }
                 }
@@ -1302,6 +1302,22 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         Text(selectedTrackIds.size.toString() + " " + tr("محدد", "selected"), color = secondaryText, modifier = Modifier.weight(1f))
                                         TextButton(enabled = selectedTrackIds.isNotEmpty() && lists.isNotEmpty(), onClick = { dialog = "bulk_add" }) { Text(tr("إضافة لقائمة", "Add to list"), fontSize = 11.sp) }
                                         TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = { newName = ""; dialog = "new_from_selection" }) { Text(tr("إنشاء قائمة", "Create list"), fontSize = 11.sp) }
+                                        TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = {
+                                            val updated = categoryOverrides + selectedTrackIds.associateWith { true }
+                                            categoryOverrides = updated
+                                            val json = JSONObject(); updated.forEach { (id, isQuran) -> json.put(id.toString(), isQuran) }
+                                            prefs.edit().putString("category_overrides", json.toString()).apply()
+                                            selectedTrackIds = emptySet(); selectionMode = false
+                                            Toast.makeText(ctx, tr("تم تغيير تصنيف الملفات إلى القرآن", "Selected tracks moved to Quran"), Toast.LENGTH_SHORT).show()
+                                        }) { Text(tr("إلى القرآن", "To Quran"), fontSize = 11.sp) }
+                                        TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = {
+                                            val updated = categoryOverrides + selectedTrackIds.associateWith { false }
+                                            categoryOverrides = updated
+                                            val json = JSONObject(); updated.forEach { (id, isQuran) -> json.put(id.toString(), isQuran) }
+                                            prefs.edit().putString("category_overrides", json.toString()).apply()
+                                            selectedTrackIds = emptySet(); selectionMode = false
+                                            Toast.makeText(ctx, tr("تم تغيير تصنيف الملفات إلى الموسيقى", "Selected tracks moved to Music"), Toast.LENGTH_SHORT).show()
+                                        }) { Text(tr("إلى الموسيقى", "To Music"), fontSize = 11.sp) }
                                         TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = {
                                             favoriteIds = favoriteIds + selectedTrackIds
                                             prefs.edit().putString("favorite_ids", JSONArray(favoriteIds.toList()).toString()).apply()
@@ -1804,12 +1820,18 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         )
     }
     if (dialog == "add_tracks_to_list") {
-        val musicChoices = visibleTracks.filter { !it.quran && (it.title.contains(addTrackSearch, true) || it.artist.contains(addTrackSearch, true)) }
+        val addChoicesBase = visibleTracks.filter { it.quran == (addTrackCategory == "quran") && (it.title.contains(addTrackSearch, true) || it.artist.contains(addTrackSearch, true)) }
+        val musicChoices = when (addTrackSort) {
+            "name" -> addChoicesBase.sortedBy { it.title.lowercase() }
+            "size" -> addChoicesBase.sortedByDescending { it.size }
+            "popular" -> addChoicesBase.sortedByDescending { playCounts[it.id] ?: 0 }
+            else -> addChoicesBase.sortedByDescending { it.added }
+        }
         val existingIds = lists[activeList].orEmpty().toSet()
         AlertDialog(
             containerColor = th.panel, titleContentColor = th.primaryText, textContentColor = th.secondaryText,
             onDismissRequest = { dialog = ""; addTracksToList = emptySet(); addTrackSearch = "" },
-            title = { Text(tr("إضافة ملفات موسيقية", "Add music tracks")) },
+            title = { Text(if (addTrackCategory == "quran") tr("إضافة ملفات القرآن", "Add Quran tracks") else tr("إضافة ملفات موسيقية", "Add music tracks")) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
                     OutlinedTextField(
@@ -1819,7 +1841,19 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.primaryText, unfocusedTextColor = th.primaryText, focusedBorderColor = th.accent, unfocusedBorderColor = th.secondaryText, cursorColor = th.accent)
                     )
-                    Text(addTracksToList.size.toString() + " " + tr("محدد", "selected"), color = th.accent, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = addTrackCategory == "quran", onClick = { addTrackCategory = "quran" }, label = { Text(tr("القرآن", "Quran")) })
+                        FilterChip(selected = addTrackCategory == "music", onClick = { addTrackCategory = "music" }, label = { Text(tr("الأغاني", "Music")) })
+                    }
+                    var addSortMenu by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(addTracksToList.size.toString() + " " + tr("محدد", "selected"), color = th.accent, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Box { TextButton(onClick = { addSortMenu = true }) { Icon(Icons.Rounded.Sort, null); Text(tr("ترتيب", "Sort")) }
+                            DropdownMenu(expanded = addSortMenu, onDismissRequest = { addSortMenu = false }) {
+                                listOf("date" to tr("التاريخ", "Date"), "name" to tr("الاسم", "Name"), "size" to tr("الحجم", "Size"), "popular" to tr("الأكثر استماعاً", "Most played")).forEach { (key, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { addTrackSort = key; addSortMenu = false }) }
+                            }
+                        }
+                    }
                     if (musicChoices.isEmpty()) {
                         Text(tr("لا توجد ملفات موسيقية مطابقة. حدّث المكتبة أو غيّر البحث.", "No matching music tracks. Refresh the library or change the search."), color = secondaryText, modifier = Modifier.padding(12.dp))
                     } else {
