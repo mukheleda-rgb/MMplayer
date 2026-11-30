@@ -636,6 +636,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var gridCardCustomColor by remember { mutableLongStateOf(prefs.getLong("grid_card_custom_color", 0xFF294052L)) }
     var selectedTrackIds by remember { mutableStateOf(setOf<Long>()) }
     var selectionMode by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedTrackIds) { if (selectedTrackIds.isEmpty()) selectionMode = false }
     var tab by remember { mutableStateOf("home") }
     var expanded by remember { mutableStateOf(false) }
     var miniDragX by remember { mutableFloatStateOf(0f) }
@@ -687,6 +688,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var playerEffect by remember { mutableStateOf(prefs.getString("player_effect", "glow") ?: "glow") }
     var playerTheme by remember { mutableStateOf(prefs.getString("player_theme", "3d") ?: "3d") }
     var playerTitleEffect by remember { mutableStateOf(prefs.getString("player_title_effect", "aurora") ?: "aurora") }
+    var playerBackgroundImage by remember { mutableStateOf(prefs.getString("player_background_image", "") ?: "") }
+    var addTrackCategory by remember { mutableStateOf("music") }
+    var addTrackSort by remember { mutableStateOf("date") }
     LaunchedEffect(Unit) { if (!prefs.getBoolean("player_theme_default_3d_v1", false)) { playerTheme = "3d"; prefs.edit().putString("player_theme", "3d").putBoolean("player_theme_default_3d_v1", true).apply() } }
     var swipeTabsEnabled by remember { mutableStateOf(true) }
     var backgroundMode by remember { mutableStateOf((prefs.getString("background_mode", "per_tab") ?: "per_tab").let { if (it == "continuous") "panoramic" else it }) }
@@ -713,6 +717,13 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 prefs.edit().putString("bg_" + backgroundPickerTab, uri.toString()).apply()
             }
         } catch (_: Exception) { Toast.makeText(ctx, "تعذر حفظ الصورة", Toast.LENGTH_SHORT).show() }
+    }
+    val playerBackgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching {
+            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            playerBackgroundImage = uri.toString()
+            prefs.edit().putString("player_background_image", playerBackgroundImage).apply()
+        }.onFailure { Toast.makeText(ctx, tr("تعذر حفظ خلفية المشغل", "Unable to save player background"), Toast.LENGTH_SHORT).show() }
     }
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching {
@@ -808,7 +819,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         }
         AnimatedContent(targetState = expanded && current != null, transitionSpec = { (fadeIn(tween(230)) + scaleIn(initialScale = 0.94f, animationSpec = tween(230))) togetherWith (fadeOut(tween(170)) + scaleOut(targetScale = 0.97f, animationSpec = tween(170))) }, label = "player-expand-collapse") { showFullPlayer ->
         if (showFullPlayer && current != null) {
-            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, playerTitleEffect, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true })
+            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, playerTitleEffect, playerBackgroundImage, { playerBackgroundPicker.launch(arrayOf("image/*")) }, { playerBackgroundImage = ""; prefs.edit().remove("player_background_image").apply() }, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true })
         } else {
             Scaffold(containerColor = th.bg, bottomBar = {
                 Column {
@@ -1187,20 +1198,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     val sectionTitle = if (activeTab == "quran") tr("القرآن الكريم", "The Holy Quran") else tr("الملفات الموسيقية", "Music Library")
                                     GlowingSectionTitle(sectionTitle, th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp))
                                     if (activeTab == "quran") {
-                                        val lastQuran = pageBase.firstOrNull { it.id == prefs.getLong("last_quran_track_id", -1L) }
-                                        if (lastQuran != null) {
-                                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { play(lastQuran, pageBase) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Art(lastQuran, Modifier.size(46.dp), th)
-                                                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                                                    Text(tr("متابعة الاستماع", "Continue listening"), color = th.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                                    Text(lastQuran.title, color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                                                    Text(lastQuran.artist, color = secondaryText, maxLines = 1, fontSize = 10.sp)
-                                                }
-                                                Icon(Icons.Rounded.PlayCircleFilled, null, tint = th.accent, modifier = Modifier.size(30.dp))
-                                            }
-                                            Spacer(Modifier.height(8.dp))
-                                        }
-                                        // Reciter filtering is provided below the search field.
+                                        // Reciter and folder actions are grouped below the search field.
                                     }
                                 }
                                 if (activeTab == "playlist") {
@@ -1237,20 +1235,42 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                 }
                                 if (activeTab == "quran") {
                                     val reciters = pageBase.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct().sorted()
-                                    if (reciters.size > 1) {
-                                        var reciterMenuExpanded by remember { mutableStateOf(false) }
-                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(tr("القارئ", "Reciter"), color = secondaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                                            Box {
-                                                TextButton(onClick = { reciterMenuExpanded = true }) {
-                                                    Text(if (quranReciter.isBlank()) tr("كل القراء", "All reciters") else quranReciter, maxLines = 1)
-                                                    Icon(Icons.Rounded.ArrowDropDown, null, tint = th.accent)
-                                                }
-                                                DropdownMenu(expanded = reciterMenuExpanded, onDismissRequest = { reciterMenuExpanded = false }) {
-                                                    DropdownMenuItem(text = { Text(tr("كل القراء", "All reciters")) }, onClick = { quranReciter = ""; reciterMenuExpanded = false })
-                                                    reciters.forEach { reciter -> DropdownMenuItem(text = { Text(reciter) }, onClick = { quranReciter = reciter; reciterMenuExpanded = false }) }
-                                                }
+                                    var reciterMenuExpanded by remember { mutableStateOf(false) }
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (reciters.size > 1) Box(Modifier.weight(1f)) {
+                                            OutlinedButton(onClick = { reciterMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp)) {
+                                                Icon(Icons.Rounded.Person, null, tint = th.accent)
+                                                Text(if (quranReciter.isBlank()) tr("كل القراء", "All reciters") else quranReciter, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Icon(Icons.Rounded.ArrowDropDown, null, tint = th.accent)
                                             }
+                                            DropdownMenu(expanded = reciterMenuExpanded, onDismissRequest = { reciterMenuExpanded = false }) {
+                                                DropdownMenuItem(text = { Text(tr("كل القراء", "All reciters")) }, onClick = { quranReciter = ""; reciterMenuExpanded = false })
+                                                reciters.forEach { reciter -> DropdownMenuItem(text = { Text(reciter) }, onClick = { quranReciter = reciter; reciterMenuExpanded = false }) }
+                                            }
+                                        } else Spacer(Modifier.weight(1f))
+                                        var folderMenuExpanded by remember { mutableStateOf(false) }
+                                        Box(Modifier.weight(1f)) {
+                                            OutlinedButton(onClick = { folderMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp)) {
+                                                Icon(Icons.Rounded.FolderOpen, null, tint = th.accent)
+                                                Text(if (selectedFolder.isBlank()) tr("كل المجلدات", "All folders") else selectedFolder.substringAfterLast("/"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
+                                                DropdownMenuItem(text = { Text(tr("كل المجلدات", "All folders")) }, onClick = { selectedFolder = ""; folderMenuExpanded = false })
+                                                activeFolderCounts.forEach { (folder, count) -> DropdownMenuItem(text = { Text(folder.substringAfterLast("/") + " ($count)") }, onClick = { selectedFolder = folder; folderMenuExpanded = false }) }
+                                            }
+                                        }
+                                        IconButton(onClick = { folderDialogTab = "quran"; showFoldersDialog = true }) { Icon(Icons.Rounded.FolderSpecial, tr("إدارة المجلدات", "Manage folders"), tint = th.accent) }
+                                    }
+                                    val lastQuran = visibleTracks.firstOrNull { it.id == prefs.getLong("last_quran_track_id", -1L) }
+                                    if (lastQuran != null) {
+                                        Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 5.dp).clip(RoundedCornerShape(15.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { play(lastQuran, pageBase) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Art(lastQuran, Modifier.size(46.dp), th)
+                                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                                Text(tr("متابعة الاستماع", "Continue listening"), color = th.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text(lastQuran.title, color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
+                                                Text(lastQuran.artist, color = secondaryText, maxLines = 1, fontSize = 10.sp)
+                                            }
+                                            Icon(Icons.Rounded.PlayCircleFilled, null, tint = th.accent, modifier = Modifier.size(30.dp))
                                         }
                                     }
                                 }
@@ -1934,7 +1954,7 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerTitleEffect: String, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
+private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerTitleEffect: String, playerBackgroundImage: String, choosePlayerBackground: () -> Unit, clearPlayerBackground: () -> Unit, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
     val screenEffectTransition = rememberInfiniteTransition(label = "player-screen-effect")
     val screenPhase by screenEffectTransition.animateFloat(
@@ -1982,7 +2002,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
 
     Column(Modifier.fillMaxSize()
         .background(Brush.verticalGradient(listOf(playerBackground, when (playerTheme) { "3d" -> Color(0xFF202D40); "cinematic" -> Color(0xFF19151D); "vinyl" -> Color(0xFF211B30); else -> playerBackground }, Color(0xFF080A10))))
-        .drawBehind { drawPlayerScreenEffect(playerTitleEffect, playerAccent, screenPhase) }
+        .drawBehind { if (playerTitleEffect != "none") drawPlayerScreenEffect(playerTitleEffect, playerAccent, screenPhase) }
         .pointerInput(track.id) {
         detectDragGestures(onDragEnd = { if (dy > 85) close() else if (dx < -60) next() else if (dx > 60) previous(); dx = 0f; dy = 0f }) { change, d -> dx += d.x; dy += d.y; change.consume() }
     }.padding(horizontal = 20.dp)) {
@@ -2154,6 +2174,13 @@ private fun PlayerTrackTitleEffect(title: String, artist: String, effect: String
         "neon" -> listOf(Color(0xFF66F7FF), Color(0xFFB58CFF), Color(0xFF66F7FF))
         "glitch" -> listOf(Color(0xFFFF6B9D), Color(0xFF72F5FF), Color(0xFFFF6B9D))
         else -> listOf(accent.copy(alpha = 0.72f), accent, Color.White.copy(alpha = 0.92f), accent)
+    }
+    if (effect == "none") {
+        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(artist, color = secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        return
     }
     Box(Modifier.fillMaxWidth().padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
         if (effect == "waves" || effect == "aurora" || effect == "orbit") {
