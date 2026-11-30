@@ -795,15 +795,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         colorScheme = if (darkMode) darkColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel) else lightColorScheme(primary = th.accent, secondary = th.second, background = th.bg, surface = th.panel, onSurface = primaryText, onBackground = primaryText),
         typography = androidx.compose.material3.Typography().let { base ->
             val family = selectedAppFontFamily
-            /* selected app typeface is shared by page headings and navigation labels */
-            val legacyFamily = when (appFontChoice) {
-                "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
-                "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
-                "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
-                "custom" -> customFontFamily ?: androidx.compose.ui.text.font.FontFamily.SansSerif
-                "condensed" -> androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
-                else -> androidx.compose.ui.text.font.FontFamily.SansSerif
-            }
             base.copy(
                 displayLarge = base.displayLarge.copy(fontFamily = family), displayMedium = base.displayMedium.copy(fontFamily = family), displaySmall = base.displaySmall.copy(fontFamily = family),
                 headlineLarge = base.headlineLarge.copy(fontFamily = family), headlineMedium = base.headlineMedium.copy(fontFamily = family), headlineSmall = base.headlineSmall.copy(fontFamily = family),
