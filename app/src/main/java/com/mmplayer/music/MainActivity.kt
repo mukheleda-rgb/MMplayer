@@ -2391,6 +2391,7 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
     var dragPointerY by remember { mutableFloatStateOf(0f) }
     val listState = rememberLazyListState()
     val currentMove by rememberUpdatedState(move)
+    val dragScrollScope = rememberCoroutineScope()
     LazyColumn(modifier = modifier.fillMaxWidth(), state = listState, contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
         items(rows, key = { it.id }) { t ->
             val isDragging = draggingId == t.id
@@ -2426,8 +2427,8 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
                             val edge = 76.dp.toPx()
                             val startEdge = info.viewportStartOffset.toFloat() + edge
                             val endEdge = info.viewportEndOffset.toFloat() - edge
-                            if (dragPointerY < startEdge) listState.scrollBy(-((startEdge - dragPointerY) * 0.22f).coerceAtLeast(5f))
-                            else if (dragPointerY > endEdge) listState.scrollBy(((dragPointerY - endEdge) * 0.22f).coerceAtLeast(5f))
+                            if (dragPointerY < startEdge) dragScrollScope.launch { listState.scrollBy(-((startEdge - dragPointerY) * 0.22f).coerceAtLeast(5f)) }
+                            else if (dragPointerY > endEdge) dragScrollScope.launch { listState.scrollBy(((dragPointerY - endEdge) * 0.22f).coerceAtLeast(5f)) }
                             val target = listState.layoutInfo.visibleItemsInfo.filter { it.key != t.id }
                                 .minByOrNull { kotlin.math.abs(dragPointerY - (it.offset + it.size / 2f)) }
                             if (target != null) {
@@ -2495,6 +2496,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
             var dragStartIndex by remember { mutableIntStateOf(-1) }
             var dropIndex by remember { mutableIntStateOf(-1) }
             val currentMove by rememberUpdatedState(move)
+            val dragScrollScope = rememberCoroutineScope()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3), state = gridState, modifier = modifier,
                 contentPadding = PaddingValues(vertical = 6.dp),
@@ -2535,8 +2537,8 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                                     val edge = 78.dp.toPx()
                                     val startEdge = info.viewportStartOffset.toFloat() + edge
                                     val endEdge = info.viewportEndOffset.toFloat() - edge
-                                    if (dragPointer.y < startEdge) gridState.scrollBy(-((startEdge - dragPointer.y) * 0.22f).coerceAtLeast(5f))
-                                    else if (dragPointer.y > endEdge) gridState.scrollBy(((dragPointer.y - endEdge) * 0.22f).coerceAtLeast(5f))
+                                    if (dragPointer.y < startEdge) dragScrollScope.launch { gridState.scrollBy(-((startEdge - dragPointer.y) * 0.22f).coerceAtLeast(5f)) }
+                                    else if (dragPointer.y > endEdge) dragScrollScope.launch { gridState.scrollBy(((dragPointer.y - endEdge) * 0.22f).coerceAtLeast(5f)) }
                                     val x = dragPointer.x
                                     val y = dragPointer.y
                                     val visible = gridState.layoutInfo.visibleItemsInfo
