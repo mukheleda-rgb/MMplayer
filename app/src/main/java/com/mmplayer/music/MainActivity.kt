@@ -1277,7 +1277,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                 }
                                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(pageShown.size.toString() + " " + tr("ملف", "files"), color = secondaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                                    if (activeTab == "music" || activeTab == "quran") {
+                                    if (activeTab == "music") {
                                         var folderMenuExpanded by remember { mutableStateOf(false) }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Box {
@@ -1921,7 +1921,12 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             TextButton(onClick = { dialog = "add" }) { Text(tr("إضافة إلى قائمة تشغيل", "Add to playlist")) }
             TextButton(onClick = { dialog = "new"; newName = "" }) { Text(tr("إنشاء قائمة جديدة", "Create new playlist")) }
             TextButton(onClick = { dialog = "details" }) { Text(tr("معلومات الملف وموقعه وحجمه", "File details, path and size")) }
-            TextButton(onClick = { lists = lists.mapValues { it.value - t.id }; putLists(ctx, lists); selected = null; Toast.makeText(ctx, tr("أزيل من القوائم فقط ولم يُحذف من الجهاز", "Removed from playlists only; file retained"), Toast.LENGTH_LONG).show() }) { Text(tr("إزالة من قوائم التشغيل", "Remove from playlists only")) }
+            TextButton(onClick = {
+                if (tab == "playlist") lists = lists + (activeList to lists[activeList].orEmpty().filterNot { it == t.id })
+                else lists = lists.mapValues { (_, ids) -> ids - t.id }
+                putLists(ctx, lists); selected = null
+                Toast.makeText(ctx, if (tab == "playlist") tr("أزيل الملف من قائمة التشغيل الحالية فقط", "Removed from this playlist only") else tr("أزيل من قوائم التشغيل فقط ولم يُحذف من الجهاز", "Removed from playlists only; file retained"), Toast.LENGTH_LONG).show()
+            }) { Text(if (tab == "playlist") tr("إزالة من هذه القائمة", "Remove from this playlist") else tr("إزالة من قوائم التشغيل", "Remove from playlists only")) }
             TextButton(onClick = { deleteTargets = listOf(t); selected = null; dialog = "delete_tracks" }) { Text(tr("حذف نهائياً من الجهاز", "Permanently delete from device"), color = Color(0xFFFF7777)) }
             TextButton(onClick = { editingTrack = visibleTracks.firstOrNull { it.id == t.id } ?: t; editTitle = t.title; editArtist = t.artist; editAlbum = t.albumName; editCover = t.customCover }) { Text(tr("تعديل الاسم / الخصائص", "Edit name / properties")) }
         } }, confirmButton = { TextButton(onClick = { selected = null }) { Text(tr("إغلاق", "Close")) } })
