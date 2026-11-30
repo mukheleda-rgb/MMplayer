@@ -1701,9 +1701,10 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                     }
                     Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
-                    Text(tr("تأثير اسم المقطع في شاشة المشغل", "Track title visual effect"), color = th.accent, fontWeight = FontWeight.Bold)
-                    Text(tr("اختر تأثيراً بصرياً متحركاً يظهر خلف وحول اسم المقطع والفنان.", "Choose an animated visual treatment around the track title and artist."), color = secondaryText, fontSize = 11.sp)
+                    Text(tr("التأثير البصري لشاشة المشغل", "Full player visual effect"), color = th.accent, fontWeight = FontWeight.Bold)
+                    Text(tr("يظهر التأثير على خلفية شاشة المشغل بالكامل، ويمكن إيقافه.", "The effect fills the player background and can be turned off."), color = secondaryText, fontSize = 11.sp)
                     listOf(
+                        "none" to tr("بدون تأثير", "No effect"),
                         "aurora" to tr("الشفق المتوهج", "Aurora glow"),
                         "neon" to tr("نيون مضيء", "Neon sign"),
                         "pulse" to tr("نبض ضوئي", "Pulse"),
@@ -1720,6 +1721,10 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             if (playerTitleEffect == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
                         }
                     }
+                    Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
+                    Text(tr("خلفية شاشة المشغل", "Player screen background"), color = th.accent, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = choosePlayerBackground) { Icon(Icons.Rounded.Image, null); Text(tr("اختيار صورة من الهاتف", "Choose image from phone")) }
+                    if (playerBackgroundImage.isNotBlank()) TextButton(onClick = clearPlayerBackground) { Icon(Icons.Rounded.DeleteOutline, null); Text(tr("إزالة صورة الخلفية", "Remove background image")) }
                     Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                     Text(tr("التلاشي الصوتي بين المقاطع", "Audio fade between tracks"), color = th.accent, fontWeight = FontWeight.Bold)
                     Text(if (fadeDurationMs == 0L) tr("متوقف", "Off") else "${fadeDurationMs / 1000f}s", color = primaryText)
