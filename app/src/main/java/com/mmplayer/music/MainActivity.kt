@@ -284,6 +284,7 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var lastWidgetRefresh = 0L
                 while (isActive) {
+                    if (equalizerEnabled && equalizer == null) setupEqualizer()
                     if (::player.isInitialized && player.mediaItemCount > 0) {
                         currentPositionMs = player.currentPosition
                         val now = android.os.SystemClock.elapsedRealtime()
