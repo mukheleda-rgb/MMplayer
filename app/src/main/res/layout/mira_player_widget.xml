@@ -4,7 +4,7 @@
     android:orientation="vertical" android:padding="10dp" android:background="#EE111722">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
         <TextView android:id="@+id/widget_brand" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MIRA" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="16sp"/>
-        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+        <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
         <ImageButton android:id="@+id/widget_tab_prev" android:layout_width="32dp" android:layout_height="32dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_previous" android:tint="#8BDCC8" android:contentDescription="القسم السابق"/>
         <TextView android:id="@+id/widget_tab_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الموسيقى" android:textColor="#8BDCC8" android:textSize="12sp"/>
         <ImageButton android:id="@+id/widget_tab_next" android:layout_width="32dp" android:layout_height="32dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_next" android:tint="#8BDCC8" android:contentDescription="القسم التالي"/>
@@ -20,7 +20,7 @@
                 <ImageButton android:id="@+id/widget_next" android:layout_width="38dp" android:layout_height="42dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_next" android:tint="#FFFFFF" android:contentDescription="التالي"/>
             </LinearLayout>
         </LinearLayout>
-        <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#33445566"/>
+        <FrameLayout android:layout_width="1dp" android:layout_height="match_parent" android:background="#33445566"/>
         <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35">
             <ListView android:id="@+id/widget_track_list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="#33445566" android:dividerHeight="1dp" android:cacheColorHint="#00000000" android:scrollbars="vertical"/>
             <TextView android:id="@+id/widget_list_empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="لا توجد ملفات في هذا القسم" android:textColor="#AAB7C8" android:textSize="11sp" android:visibility="gone"/>
