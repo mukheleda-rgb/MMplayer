@@ -213,7 +213,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        equalizerEnabled = getSharedPreferences("mmplayer", MODE_PRIVATE).getBoolean("equalizer_enabled", false)
+        val playbackPrefs = getSharedPreferences("mmplayer", MODE_PRIVATE)
+        equalizerEnabled = playbackPrefs.getBoolean("equalizer_enabled", false)
+        repeatMode = playbackPrefs.getInt("repeat_mode", Player.REPEAT_MODE_OFF)
+            .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+        shuffleEnabled = playbackPrefs.getBoolean("shuffle_enabled", false)
         pendingExternalUri = externalAudioUri(intent)
         fadeDurationMs = getSharedPreferences("mmplayer", MODE_PRIVATE).getLong("fade_duration_ms", 0L).coerceIn(0L, 8000L)
         tracks = loadCachedTracks()
@@ -271,8 +275,14 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putBoolean("playing", isPlaying).apply()
                     MiraPlayerWidgetProvider.updateAll(this@MainActivity)
                 }
-                override fun onRepeatModeChanged(mode: Int) { repeatMode = mode }
-                override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
+                override fun onRepeatModeChanged(mode: Int) {
+                    repeatMode = mode
+                    getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putInt("repeat_mode", mode).apply()
+                }
+                override fun onShuffleModeEnabledChanged(enabled: Boolean) {
+                    shuffleEnabled = enabled
+                    getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putBoolean("shuffle_enabled", enabled).apply()
+                }
             })
             setContent {
                 MMApp(tracks, current, playing, activeQueue, { track, queue -> play(track, queue) }, { resumeLastTrack() }, { toggle() }, { step(1) }, { step(-1) }, { refreshLibrary() }, libraryMessage, repeatMode, { cycleRepeat() }, shuffleEnabled, { toggleShuffle() }, equalizerEnabled, equalizerLevels, equalizerRange, { updateEqualizerEnabled(it) }, { band, level -> setEqualizerBand(band, level) }, fadeDurationMs, { fadeDurationMs = it.coerceIn(0L, 8000L); getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putLong("fade_duration_ms", fadeDurationMs).apply(); player.volume = 1f }, currentPositionState, { position -> if (player.mediaItemCount > 0) player.seekTo(position.coerceIn(0L, player.duration.coerceAtLeast(0L))) }, { items, done -> requestDeleteTracks(items, done) })
@@ -565,10 +575,12 @@ class MainActivity : ComponentActivity() {
             else -> Player.REPEAT_MODE_OFF
         }
         player.repeatMode = repeatMode
+        getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putInt("repeat_mode", repeatMode).apply()
     }
     private fun toggleShuffle() {
         shuffleEnabled = !shuffleEnabled
         player.shuffleModeEnabled = shuffleEnabled
+        getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putBoolean("shuffle_enabled", shuffleEnabled).apply()
     }
     private fun setupEqualizer() {
         if (equalizer != null || PlaybackService.audioSessionId == 0) return
@@ -2078,7 +2090,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         .drawBehind { if (playerTitleEffect != "none") drawPlayerScreenEffect(playerTitleEffect, playerAccent, screenPhase) }
         .pointerInput(track.id) {
         detectDragGestures(onDragEnd = { if (dy > 85) close() else if (dx < -60) next() else if (dx > 60) previous(); dx = 0f; dy = 0f }) { change, d -> dx += d.x; dy += d.y; change.consume() }
-    }.padding(horizontal = 20.dp)) {
+    }.padding(horizontal = 20.dp).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(42.dp).height(5.dp).clip(CircleShape).background(Color.Gray)) }
         Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = close) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color.White) }; Text(if (ar) "قيد التشغيل" else "Now playing", color = th.primaryText, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center); Spacer(Modifier.width(48.dp)) }
         Spacer(Modifier.weight(0.3f))
