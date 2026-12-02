@@ -21,6 +21,9 @@
             </LinearLayout>
         </LinearLayout>
         <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#33445566"/>
-        <ListView android:id="@+id/widget_track_list" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:divider="#33445566" android:dividerHeight="1dp" android:cacheColorHint="#00000000" android:scrollbars="vertical"/>
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35">
+            <ListView android:id="@+id/widget_track_list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="#33445566" android:dividerHeight="1dp" android:cacheColorHint="#00000000" android:scrollbars="vertical"/>
+            <TextView android:id="@+id/widget_list_empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="لا توجد ملفات في هذا القسم" android:textColor="#AAB7C8" android:textSize="11sp" android:visibility="gone"/>
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>
