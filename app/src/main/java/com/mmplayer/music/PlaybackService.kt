@@ -47,6 +47,12 @@ class PlaybackService : MediaLibraryService() {
             widgetHandler.removeCallbacks(widgetTicker)
             if (isPlaying) widgetTicker.run() else MiraPlayerWidgetProvider.updateAll(this@PlaybackService)
         }
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putInt("repeat_mode", repeatMode).apply()
+        }
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putBoolean("shuffle_enabled", shuffleModeEnabled).apply()
+        }
     }
 
     private val libraryCallback = object : MediaLibrarySession.Callback {
@@ -116,6 +122,10 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         audioSessionId = player.audioSessionId
+        val playbackPrefs = getSharedPreferences("mmplayer", MODE_PRIVATE)
+        player.repeatMode = playbackPrefs.getInt("repeat_mode", Player.REPEAT_MODE_OFF)
+            .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+        player.shuffleModeEnabled = playbackPrefs.getBoolean("shuffle_enabled", false)
         player.addListener(widgetPlayerListener)
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, libraryCallback).build()
         widgetTicker.run()
