@@ -37,6 +37,7 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
         const val EXTRA_TRACK_ID = "widget_track_id"
         const val EXTRA_PLAYLIST = "widget_playlist"
         private val tabs = listOf("quran", "music", "lists")
+        private fun formatTime(ms: Long): String = String.format(java.util.Locale.getDefault(), "%d:%02d", ms / 60000L, (ms / 1000L) % 60L)
 
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -56,19 +57,22 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
             val cache = runCatching { JSONArray(prefs.getString("library_cache_v1", "[]") ?: "[]") }.getOrDefault(JSONArray())
             val lastId = prefs.getLong("last_track_id", -1L)
             var title = "MIRA • المشغّل"
+            var artist = ""
             var duration = 0L
             for (i in 0 until cache.length()) {
                 val item = cache.optJSONObject(i) ?: continue
                 if (item.optLong("id") == lastId) {
                     title = item.optString("title", title)
+                    artist = item.optString("artist", "")
                     duration = item.optLong("duration")
                     break
                 }
             }
-            views.setTextViewText(R.id.widget_current_title, title)
-            val position = prefs.getLong("last_position_ms", 0L)
+            views.setTextViewText(R.id.widget_current_title, if (artist.isBlank()) title else "$title\\n$artist")
+            val position = prefs.getLong("last_position_ms", 0L).coerceIn(0L, duration.coerceAtLeast(0L))
             val progress = if (duration > 0L) ((position * 100L) / duration).toInt().coerceIn(0, 100) else 0
             views.setProgressBar(R.id.widget_progress, 100, progress, false)
+            views.setTextViewText(R.id.widget_time, "${formatTime(position)} / ${formatTime(duration)}")
 
             fun broadcast(action: String, control: String? = null): PendingIntent {
                 val intent = Intent(context, MiraWidgetActionReceiver::class.java).setAction(action)
