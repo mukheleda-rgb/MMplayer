@@ -211,9 +211,8 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         future.addListener({
-            var controller: MediaController? = null
             try {
-                controller = future.get()
+                val controller = future.get()
                 if (intent.action == MiraPlayerWidgetProvider.ACTION_CONTROL) {
                     when (intent.getStringExtra(MiraPlayerWidgetProvider.EXTRA_CONTROL)) {
                         "previous" -> if (controller.mediaItemCount > 0) controller.seekToPreviousMediaItem()
@@ -262,7 +261,6 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
             } catch (_: Exception) {
                 // The async receiver is finished in finally below.
             } finally {
-                controller?.release()
                 runCatching { MediaController.releaseFuture(future) }
                 pendingResult.finish()
             }
