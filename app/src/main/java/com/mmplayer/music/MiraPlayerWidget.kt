@@ -11,6 +11,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
+import android.util.Log
 import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -209,8 +210,14 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
     }
 
     private fun connectAndAct(context: Context, intent: Intent, pendingResult: PendingResult) {
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val future = try {
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            MediaController.Builder(context, token).buildAsync()
+        } catch (error: Exception) {
+            Log.e("MiraWidget", "Unable to create MediaController from widget action", error)
+            pendingResult.finish()
+            return
+        }
         future.addListener({
             try {
                 val controller = future.get()
@@ -275,8 +282,8 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                 }
                 context.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE).edit().putBoolean("playing", controller.isPlaying).apply()
                 MiraPlayerWidgetProvider.updateAll(context)
-            } catch (_: Exception) {
-                // The async receiver is finished in finally below.
+            } catch (error: Exception) {
+                Log.e("MiraWidget", "Widget media action failed", error)
             } finally {
                 runCatching { MediaController.releaseFuture(future) }
                 pendingResult.finish()
