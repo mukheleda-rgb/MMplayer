@@ -2535,83 +2535,120 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
     when (layout) {
         "grid" -> {
             val gridState = rememberLazyGridState()
-            var draggingId by remember { mutableStateOf<Long?>(null) }
-            var dragOffset by remember { mutableStateOf(Offset.Zero) }
-            var dragPointer by remember { mutableStateOf(Offset.Zero) }
+            var draggingTrack by remember { mutableStateOf<Track?>(null) }
             var dragStartIndex by remember { mutableIntStateOf(-1) }
             var dropIndex by remember { mutableIntStateOf(-1) }
-            val currentMove by rememberUpdatedState(move)
-            val dragScrollScope = rememberCoroutineScope()
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3), state = gridState, modifier = modifier,
-                contentPadding = PaddingValues(vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                gridItems(rows, key = { it.id }) { t ->
-                    val isDragging = draggingId == t.id
+            var dragPointer by remember { mutableStateOf(Offset.Zero) }
+            var draggedSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            val latestRows by rememberUpdatedState(rows)
+            val latestMove by rememberUpdatedState(move)
+            val scope = rememberCoroutineScope()
+            LaunchedEffect(draggingTrack?.id) {
+                while (draggingTrack != null) {
+                    val info = gridState.layoutInfo
+                    when {
+                        dragPointer.y < info.viewportStartOffset + 78f -> gridState.scrollBy(-18f)
+                        dragPointer.y > info.viewportEndOffset - 78f -> gridState.scrollBy(18f)
+                    }
+                    delay(16L)
+                }
+            }
+            Box(modifier.pointerInput(Unit) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { point ->
+                        val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
+                            point.x >= it.offset.x && point.x <= it.offset.x + it.size.width &&
+                            point.y >= it.offset.y && point.y <= it.offset.y + it.size.height
+                        }
+                        val track = hit?.key?.let { key -> latestRows.firstOrNull { it.id == (key as? Long) } }
+                        if (hit != null && track != null) {
+                            draggingTrack = track
+                            dragStartIndex = latestRows.indexOfFirst { it.id == track.id }
+                            dropIndex = dragStartIndex
+                            dragPointer = point
+                            draggedSize = hit.size
+                        }
+                    },
+                    onDragEnd = {
+                        val from = dragStartIndex
+                        val to = dropIndex
+                        if (from >= 0 && to >= 0 && from != to) latestMove(from, to.coerceIn(0, (latestRows.size - 1).coerceAtLeast(0)))
+                        draggingTrack = null
+                        dragStartIndex = -1
+                        dropIndex = -1
+                    },
+                    onDragCancel = {
+                        draggingTrack = null
+                        dragStartIndex = -1
+                        dropIndex = -1
+                    }
+                ) { change, amount ->
+                    if (draggingTrack != null) {
+                        dragPointer += amount
+                        change.consume()
+                        val target = gridState.layoutInfo.visibleItemsInfo.filter { it.key != draggingTrack?.id }
+                            .minByOrNull { item ->
+                                val dx = dragPointer.x - (item.offset.x + item.size.width / 2f)
+                                val dy = dragPointer.y - (item.offset.y + item.size.height / 2f)
+                                dx * dx + dy * dy
+                            }
+                        if (target != null) {
+                            val centerX = target.offset.x + target.size.width / 2f
+                            val centerY = target.offset.y + target.size.height / 2f
+                            val after = dragPointer.y > centerY || (kotlin.math.abs(dragPointer.y - centerY) < target.size.height * .25f && dragPointer.x > centerX)
+                            dropIndex = (target.index + if (after) 1 else 0).coerceIn(0, (latestRows.size - 1).coerceAtLeast(0))
+                        }
+                        val info = gridState.layoutInfo
+                        if (dragPointer.y < info.viewportStartOffset + 78f) scope.launch { gridState.scrollBy(-22f) }
+                        else if (dragPointer.y > info.viewportEndOffset - 78f) scope.launch { gridState.scrollBy(22f) }
+                    }
+                }
+            }) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3), state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    gridItems(rows, key = { it.id }) { t ->
+                        val isDragging = draggingTrack?.id == t.id
+                        Column(
+                            Modifier.graphicsLayer { alpha = if (isDragging) .12f else 1f }
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(when {
+                                    draggingTrack != null && dropIndex == rows.indexOfFirst { it.id == t.id } -> th.accent.copy(alpha = .16f)
+                                    current?.id == t.id -> th.accent.copy(alpha = maxOf(.18f, cardAlpha * .34f))
+                                    else -> cardColor.copy(alpha = cardAlpha)
+                                })
+                                .clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }
+                                .padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box {
+                                Art(t, Modifier.fillMaxWidth().aspectRatio(1f), th, circular)
+                                if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
+                            }
+                            Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
+                            Text(time(t.duration), color = th.secondaryText, fontSize = 10.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { menu(t) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreVert, null, tint = th.secondaryText) }
+                                Icon(Icons.Rounded.DragHandle, null, tint = th.accent, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+                draggingTrack?.let { t ->
                     Column(
-                        Modifier.zIndex(if (isDragging) 2f else 0f)
-                            .offset { IntOffset(if (isDragging) dragOffset.x.roundToInt() else 0, if (isDragging) dragOffset.y.roundToInt() else 0) }
-                            .graphicsLayer { if (isDragging) { scaleX = 1.045f; scaleY = 1.045f; shadowElevation = 14.dp.toPx() } }
-                            .animateItemPlacement().clip(RoundedCornerShape(14.dp))
-                            .background(when {
-                                isDragging -> th.accent.copy(alpha = .42f)
-                                draggingId != null && dropIndex == rows.indexOfFirst { it.id == t.id } -> th.accent.copy(alpha = .16f)
-                                current?.id == t.id -> th.accent.copy(alpha = maxOf(.18f, cardAlpha * .34f))
-                                else -> cardColor.copy(alpha = cardAlpha)
-                            })
-                            .pointerInput(t.id, rows) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        val index = rows.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
-                                        draggingId = t.id; dragStartIndex = index; dropIndex = index; dragOffset = Offset.Zero
-                                        dragPointer = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == t.id }?.let { Offset(it.offset.x + it.size.width / 2f, it.offset.y + it.size.height / 2f) } ?: Offset.Zero
-                                    },
-                                    onDragEnd = {
-                                        val from = dragStartIndex; val to = dropIndex
-                                        if (from >= 0 && to >= 0 && from != to) currentMove(from, to)
-                                        draggingId = null; dragOffset = Offset.Zero; dragStartIndex = -1; dropIndex = -1
-                                    },
-                                    onDragCancel = { draggingId = null; dragOffset = Offset.Zero; dragStartIndex = -1; dropIndex = -1 }
-                                ) { change, amount ->
-                                    dragOffset += amount
-                                    dragPointer += amount
-                                    change.consume()
-                                    val info = gridState.layoutInfo
-                                    val edge = 78.dp.toPx()
-                                    val startEdge = info.viewportStartOffset.toFloat() + edge
-                                    val endEdge = info.viewportEndOffset.toFloat() - edge
-                                    if (dragPointer.y < startEdge) dragScrollScope.launch { gridState.scrollBy(-((startEdge - dragPointer.y) * 0.22f).coerceAtLeast(5f)) }
-                                    else if (dragPointer.y > endEdge) dragScrollScope.launch { gridState.scrollBy(((dragPointer.y - endEdge) * 0.22f).coerceAtLeast(5f)) }
-                                    val x = dragPointer.x
-                                    val y = dragPointer.y
-                                    val visible = gridState.layoutInfo.visibleItemsInfo
-                                    val target = visible.filter { it.key != t.id }.minByOrNull { item ->
-                                        val dx = x - (item.offset.x + item.size.width / 2f)
-                                        val dy = y - (item.offset.y + item.size.height / 2f)
-                                        dx * dx + dy * dy
-                                    }
-                                    if (target != null && target.index in rows.indices) {
-                                        val tx = target.offset.x + target.size.width / 2f
-                                        val ty = target.offset.y + target.size.height / 2f
-                                        val after = y > ty || (kotlin.math.abs(y - ty) < target.size.height * .25f && x > tx)
-                                        dropIndex = (target.index + if (after) 1 else 0).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
-                                    }
-                                }
-                            }.clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }.padding(8.dp),
+                        Modifier.offset { IntOffset((dragPointer.x - draggedSize.width / 2f).roundToInt(), (dragPointer.y - draggedSize.height / 2f).roundToInt()) }
+                            .zIndex(10f).width(with(LocalDensity.current) { draggedSize.width.toDp() })
+                            .graphicsLayer { scaleX = 1.04f; scaleY = 1.04f; shadowElevation = 16.dp.toPx() }
+                            .clip(RoundedCornerShape(14.dp)).background(th.accent.copy(alpha = .48f)).padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box {
-                            Art(t, Modifier.fillMaxWidth().aspectRatio(1f), th, circular)
-                            if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
-                        }
-                        Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                        Text(time(t.duration), color = th.secondaryText, fontSize = 10.sp)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { menu(t) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreVert, null, tint = th.secondaryText) }
-                            Icon(Icons.Rounded.DragHandle, null, tint = if (isDragging) Color.White else th.accent, modifier = Modifier.size(20.dp))
-                        }
+                        Art(t, Modifier.fillMaxWidth().aspectRatio(1f), th, circular)
+                        Text(t.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                        Text(time(t.duration), color = Color.White.copy(alpha = .8f), fontSize = 10.sp)
                     }
                 }
             }
