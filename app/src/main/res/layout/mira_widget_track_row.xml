@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_track_row" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="7dp" android:paddingBottom="7dp"
+    android:background="#00111722">
+    <TextView android:id="@+id/widget_row_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/widget_row_subtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#AAB7C8" android:textSize="10sp" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>
