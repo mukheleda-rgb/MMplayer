@@ -2406,6 +2406,14 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
                 dragPointerY < info.viewportStartOffset + edge -> listState.scrollBy(-18f)
                 dragPointerY > info.viewportEndOffset - edge -> listState.scrollBy(18f)
             }
+            val target = listState.layoutInfo.visibleItemsInfo
+                .filter { it.key != draggingTrack?.id }
+                .minByOrNull { kotlin.math.abs(dragPointerY - (it.offset + it.size / 2f)) }
+            if (target != null) {
+                val center = target.offset + target.size / 2f
+                dropIndex = (if (dragPointerY > center) target.index + 1 else target.index)
+                    .coerceIn(0, (latestRows.size - 1).coerceAtLeast(0))
+            }
             delay(16L)
         }
     }
@@ -2562,6 +2570,18 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                     when {
                         dragPointer.y < info.viewportStartOffset + 78f -> gridState.scrollBy(-18f)
                         dragPointer.y > info.viewportEndOffset - 78f -> gridState.scrollBy(18f)
+                    }
+                    val target = gridState.layoutInfo.visibleItemsInfo.filter { it.key != draggingTrack?.id }
+                        .minByOrNull { item ->
+                            val dx = dragPointer.x - (item.offset.x + item.size.width / 2f)
+                            val dy = dragPointer.y - (item.offset.y + item.size.height / 2f)
+                            dx * dx + dy * dy
+                        }
+                    if (target != null) {
+                        val centerX = target.offset.x + target.size.width / 2f
+                        val centerY = target.offset.y + target.size.height / 2f
+                        val after = dragPointer.y > centerY || (kotlin.math.abs(dragPointer.y - centerY) < target.size.height * .25f && dragPointer.x > centerX)
+                        dropIndex = (target.index + if (after) 1 else 0).coerceIn(0, (latestRows.size - 1).coerceAtLeast(0))
                     }
                     delay(16L)
                 }
