@@ -266,7 +266,11 @@ class MainActivity : ComponentActivity() {
                         fadeHandler.post(fadeIn)
                     } else player.volume = 1f
                 }
-                override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    playing = isPlaying
+                    getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putBoolean("playing", isPlaying).apply()
+                    MiraPlayerWidgetProvider.updateAll(this@MainActivity)
+                }
                 override fun onRepeatModeChanged(mode: Int) { repeatMode = mode }
                 override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
             })
