@@ -67,7 +67,7 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
             val progress = if (duration > 0L) ((position * 100L) / duration).toInt().coerceIn(0, 100) else 0
             ids.forEach { id ->
                 val partial = RemoteViews(context.packageName, R.layout.mira_player_widget)
-                partial.setTextViewText(R.id.widget_current_title, if (artist.isBlank()) title else "$title\\n$artist")
+                partial.setTextViewText(R.id.widget_current_title, if (artist.isBlank()) title else "$title\n$artist")
                 partial.setProgressBar(R.id.widget_progress, 100, progress, false)
                 partial.setTextViewText(R.id.widget_time, "${formatTime(position)} / ${formatTime(duration)}")
                 partial.setImageViewResource(R.id.widget_play_pause, if (prefs.getBoolean("playing", false)) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
