@@ -68,7 +68,7 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
                     break
                 }
             }
-            views.setTextViewText(R.id.widget_current_title, if (artist.isBlank()) title else "$title\\n$artist")
+            views.setTextViewText(R.id.widget_current_title, if (artist.isBlank()) title else "$title\n$artist")
             val position = prefs.getLong("last_position_ms", 0L).coerceIn(0L, duration.coerceAtLeast(0L))
             val progress = if (duration > 0L) ((position * 100L) / duration).toInt().coerceIn(0, 100) else 0
             views.setProgressBar(R.id.widget_progress, 100, progress, false)
@@ -77,7 +77,8 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
             fun broadcast(action: String, control: String? = null): PendingIntent {
                 val intent = Intent(context, MiraWidgetActionReceiver::class.java).setAction(action)
                 if (control != null) intent.putExtra(EXTRA_CONTROL, control)
-                return PendingIntent.getBroadcast(context, id * 31 + action.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                val requestCode = id * 31 + action.hashCode() + (control?.hashCode() ?: 0)
+                return PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             }
             views.setOnClickPendingIntent(R.id.widget_tab_prev, broadcast(ACTION_TAB_PREV))
             views.setOnClickPendingIntent(R.id.widget_tab_next, broadcast(ACTION_TAB_NEXT))
@@ -169,16 +170,20 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                 prefs.edit().putString(MiraPlayerWidgetProvider.TAB_KEY, listOf("quran", "music", "lists")[next]).apply()
                 MiraPlayerWidgetProvider.updateAll(context)
             }
-            MiraPlayerWidgetProvider.ACTION_CONTROL, MiraPlayerWidgetProvider.ACTION_TRACK -> connectAndAct(context, intent)
+            MiraPlayerWidgetProvider.ACTION_CONTROL, MiraPlayerWidgetProvider.ACTION_TRACK -> {
+                val pendingResult = goAsync()
+                connectAndAct(context, intent, pendingResult)
+            }
         }
     }
 
-    private fun connectAndAct(context: Context, intent: Intent) {
+    private fun connectAndAct(context: Context, intent: Intent, pendingResult: PendingResult) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         future.addListener({
+            var controller: MediaController? = null
             try {
-                val controller = future.get()
+                controller = future.get()
                 if (intent.action == MiraPlayerWidgetProvider.ACTION_CONTROL) {
                     when (intent.getStringExtra(MiraPlayerWidgetProvider.EXTRA_CONTROL)) {
                         "previous" -> if (controller.mediaItemCount > 0) controller.seekToPreviousMediaItem()
@@ -224,9 +229,12 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                 }
                 context.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE).edit().putBoolean("playing", controller.isPlaying).apply()
                 MiraPlayerWidgetProvider.updateAll(context)
-                MediaController.releaseFuture(future)
             } catch (_: Exception) {
+                // The async receiver is finished in finally below.
+            } finally {
+                controller?.release()
                 runCatching { MediaController.releaseFuture(future) }
+                pendingResult.finish()
             }
         }, context.mainExecutor)
     }
