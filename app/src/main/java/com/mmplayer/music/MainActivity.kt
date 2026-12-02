@@ -213,6 +213,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        equalizerEnabled = getSharedPreferences("mmplayer", MODE_PRIVATE).getBoolean("equalizer_enabled", false)
         pendingExternalUri = externalAudioUri(intent)
         fadeDurationMs = getSharedPreferences("mmplayer", MODE_PRIVATE).getLong("fade_duration_ms", 0L).coerceIn(0L, 8000L)
         tracks = loadCachedTracks()
@@ -562,6 +563,14 @@ class MainActivity : ComponentActivity() {
             val range = eq.bandLevelRange
             equalizerRange = range[0].toInt()..range[1].toInt()
             equalizerLevels = (0 until eq.numberOfBands.toInt()).map { eq.getBandLevel(it.toShort()).toInt() }
+            val savedLevels = runCatching {
+                val json = JSONArray(getSharedPreferences("mmplayer", MODE_PRIVATE).getString("equalizer_levels", "[]") ?: "[]")
+                (0 until json.length()).map { json.getInt(it) }
+            }.getOrDefault(emptyList())
+            (0 until eq.numberOfBands.toInt()).forEach { band ->
+                savedLevels.getOrNull(band)?.let { level -> eq.setBandLevel(band.toShort(), level.coerceIn(range[0].toInt(), range[1].toInt()).toShort()) }
+            }
+            equalizerLevels = (0 until eq.numberOfBands.toInt()).map { eq.getBandLevel(it.toShort()).toInt() }
             eq.enabled = equalizerEnabled
             equalizer = eq
         } catch (_: Exception) { equalizer = null }
@@ -569,12 +578,14 @@ class MainActivity : ComponentActivity() {
     private fun updateEqualizerEnabled(enabled: Boolean) {
         setupEqualizer()
         equalizerEnabled = enabled
+        getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putBoolean("equalizer_enabled", enabled).apply()
         try { equalizer?.enabled = enabled } catch (_: Exception) { }
     }
     private fun setEqualizerBand(band: Int, level: Int) {
         try {
             equalizer?.setBandLevel(band.toShort(), level.toShort())
             equalizerLevels = equalizerLevels.toMutableList().also { if (band in it.indices) it[band] = level }
+            getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putString("equalizer_levels", JSONArray(equalizerLevels).toString()).apply()
         } catch (_: Exception) { }
     }
     override fun onPause() { super.onPause(); if (::player.isInitialized && current != null && player.mediaItemCount > 0) getSharedPreferences("mmplayer", 0).edit().putLong("last_track_id", current!!.id).putLong("last_position_ms", player.currentPosition).apply() }
@@ -1025,9 +1036,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                             }
                                         }
                                     } else {
-                                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
+                                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             items(lists.keys.toList(), key = { it }) { name ->
-                                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).border(1.dp, th.accent.copy(alpha = .16f), RoundedCornerShape(16.dp)).clickable { activeList = name; tab = "playlist" }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                                     val cover = lists[name].orEmpty().firstNotNullOfOrNull { id -> visibleTracks.firstOrNull { it.id == id } }
                                                     if (cover != null) Art(cover, Modifier.size(48.dp), th) else Icon(Icons.Rounded.QueueMusic, null, tint = th.accent)
                                                     Text(name, color = primaryText, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
@@ -2003,12 +2014,12 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
 @Composable
 private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerTitleEffect: String, playerBackgroundImage: String, choosePlayerBackground: () -> Unit, clearPlayerBackground: () -> Unit, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
-    val screenEffectTransition = rememberInfiniteTransition(label = "player-screen-effect")
+    val screenEffectTransition = rememberInfiniteTransition(label = "player-edge-colors")
     val screenPhase by screenEffectTransition.animateFloat(
         initialValue = 0f,
         targetValue = 6.28318f,
-        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
-        label = "player-screen-effect-phase"
+        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), RepeatMode.Restart),
+        label = "player-edge-colors-phase"
     )
     val playerBackground = when (playerTheme) {
         "3d" -> Color(0xFF171A22)
@@ -2163,6 +2174,39 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlayerScreenEffect(effect: String, accent: Color, phase: Float) {
     val w = size.width
     val h = size.height
+    val gold = Color(0xFFFFD98A)
+    val palette = when (effect) {
+        "rainbow" -> listOf(Color(0xFFFF668A), Color(0xFFFFD166), Color(0xFF70E1C1), Color(0xFF69B7FF), Color(0xFFB88CFF))
+        "neon" -> listOf(Color(0xFF45E8FF), Color(0xFFB85CFF), Color(0xFF45E8FF))
+        "gold" -> listOf(gold, Color(0xFFC58A35), Color(0xFFFFF0BD))
+        "aurora" -> listOf(Color(0xFF45D9C5), Color(0xFF7C83FF), Color(0xFF45D9C5))
+        "waves" -> listOf(Color(0xFF48D6C8), Color(0xFF6CA8FF), Color(0xFF48D6C8))
+        "pulse" -> listOf(accent, Color.White, accent)
+        "shimmer" -> listOf(accent.copy(alpha = .25f), accent, accent.copy(alpha = .25f))
+        "orbit" -> listOf(accent, Color(0xFF8E7BFF), accent)
+        "glitch" -> listOf(Color(0xFF45E8FF), Color(0xFFFF4F8B), Color(0xFF45E8FF))
+        "minimal" -> listOf(accent.copy(alpha = .4f), accent, accent.copy(alpha = .4f))
+        else -> listOf(accent, accent.copy(alpha = .5f), accent)
+    }
+    val shift = ((sin(phase) + 1f) * .5f)
+    val c1 = palette[0]
+    val c2 = palette[1]
+    val c3 = palette[2]
+    val band = (h * .075f).coerceAtLeast(22f)
+    // Moving color is restricted to the screen perimeter; the center remains clean.
+    drawRect(Brush.verticalGradient(listOf(c1.copy(alpha = .30f + .12f * shift), Color.Transparent)), Offset.Zero, androidx.compose.ui.geometry.Size(w, band * 2f))
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, c2.copy(alpha = .26f + .12f * (1f - shift)))), Offset(0f, h - band * 2f), androidx.compose.ui.geometry.Size(w, band * 2f))
+    drawRect(Brush.horizontalGradient(listOf(c3.copy(alpha = .24f + .10f * shift), Color.Transparent)), Offset.Zero, androidx.compose.ui.geometry.Size(band * 1.5f, h))
+    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, c1.copy(alpha = .24f + .10f * (1f - shift)))), Offset(w - band * 1.5f, 0f), androidx.compose.ui.geometry.Size(band * 1.5f, h))
+    drawRoundRect(Brush.linearGradient(listOf(c1.copy(alpha = .55f), c2.copy(alpha = .35f), c3.copy(alpha = .55f))), Offset(2f, 2f), androidx.compose.ui.geometry.Size(w - 4f, h - 4f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(30f), style = Stroke(width = 1.4f))
+    if (effect == "gold") {
+        for (i in 0..28) {
+            val x = (i * 97f + sin(phase + i) * 16f) % w
+            val y = if (i % 2 == 0) 8f + (i % 7) * 3f else h - 8f - (i % 7) * 3f
+            drawCircle(gold.copy(alpha = .24f + .22f * shift), 1.5f + (i % 3), Offset(x, y))
+        }
+    }
+    return
     when (effect) {
         "aurora" -> for (i in 0..5) {
             val path = androidx.compose.ui.graphics.Path()
