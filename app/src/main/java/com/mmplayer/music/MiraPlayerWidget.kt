@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -243,17 +244,33 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                             (tab == "quran") == quran
                         }.map { it.id }
                     }
-                    val queue = queueIds.mapNotNull { id -> tracks.firstOrNull { it.id == id } }
-                    val selected = queue.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+                    // Ignore invalid or stale IDs before handing the queue to Media3.
+                    val queue = queueIds.distinct().mapNotNull { id ->
+                        if (id <= 0L) null else tracks.firstOrNull { it.id == id }
+                    }
+                    val selectedIndex = queue.indexOfFirst { it.id == selectedId }
                     if (queue.isNotEmpty()) {
-                        controller.setMediaItems(queue.map { track ->
-                            MediaItem.Builder().setMediaId("mmplayer_track:" + track.id)
-                                .setUri(Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, track.id.toString()))
-                                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).build()).build()
-                        }, selected, 0L)
+                        val startIndex = selectedIndex.takeIf { it >= 0 } ?: 0
+                        val mediaItems = queue.map { track ->
+                            MediaItem.Builder()
+                                .setMediaId("mmplayer_track:" + track.id)
+                                .setUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, track.id))
+                                .setMediaMetadata(
+                                    MediaMetadata.Builder()
+                                        .setTitle(track.title)
+                                        .setArtist(track.artist)
+                                        .build()
+                                )
+                                .build()
+                        }
+                        controller.setMediaItems(mediaItems, startIndex, 0L)
                         controller.prepare()
                         controller.play()
-                        prefs.edit().putLong("last_track_id", queue[selected].id).putLong("last_position_ms", 0L).apply()
+                        prefs.edit()
+                            .putLong("last_track_id", queue[startIndex].id)
+                            .putLong("last_position_ms", 0L)
+                            .putBoolean("playing", true)
+                            .apply()
                     }
                 }
                 context.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE).edit().putBoolean("playing", controller.isPlaying).apply()
