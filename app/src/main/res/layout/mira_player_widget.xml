@@ -1,21 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="12dp"
-    android:background="#EE111722">
+    android:orientation="vertical" android:padding="10dp" android:background="#EE111722">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
         <TextView android:id="@+id/widget_brand" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MIRA" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="16sp"/>
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
-        <ImageButton android:id="@+id/widget_tab_prev" android:layout_width="34dp" android:layout_height="34dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_previous" android:tint="#8BDCC8" android:contentDescription="القسم السابق"/>
+        <ImageButton android:id="@+id/widget_tab_prev" android:layout_width="32dp" android:layout_height="32dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_previous" android:tint="#8BDCC8" android:contentDescription="القسم السابق"/>
         <TextView android:id="@+id/widget_tab_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الموسيقى" android:textColor="#8BDCC8" android:textSize="12sp"/>
-        <ImageButton android:id="@+id/widget_tab_next" android:layout_width="34dp" android:layout_height="34dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_next" android:tint="#8BDCC8" android:contentDescription="القسم التالي"/>
+        <ImageButton android:id="@+id/widget_tab_next" android:layout_width="32dp" android:layout_height="32dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_next" android:tint="#8BDCC8" android:contentDescription="القسم التالي"/>
     </LinearLayout>
-    <TextView android:id="@+id/widget_current_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="MIRA • المشغّل" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" android:maxLines="1" android:ellipsize="marquee"/>
-    <ProgressBar android:id="@+id/widget_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:progressTint="#8BDCC8" android:progressBackgroundTint="#45505F"/>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="42dp" android:gravity="center" android:orientation="horizontal">
-        <ImageButton android:id="@+id/widget_previous" android:layout_width="48dp" android:layout_height="42dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_previous" android:tint="#FFFFFF" android:contentDescription="السابق"/>
-        <ImageButton android:id="@+id/widget_play_pause" android:layout_width="54dp" android:layout_height="42dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_play" android:tint="#8BDCC8" android:contentDescription="تشغيل أو إيقاف"/>
-        <ImageButton android:id="@+id/widget_next" android:layout_width="48dp" android:layout_height="42dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_next" android:tint="#FFFFFF" android:contentDescription="التالي"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingEnd="8dp">
+            <TextView android:id="@+id/widget_current_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="MIRA • المشغّل" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" android:maxLines="2" android:ellipsize="end"/>
+            <ProgressBar android:id="@+id/widget_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="8dp" android:progressTint="#8BDCC8" android:progressBackgroundTint="#45505F"/>
+            <TextView android:id="@+id/widget_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0:00 / 0:00" android:textColor="#AAB7C8" android:textSize="10sp" android:gravity="end"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center" android:orientation="horizontal">
+                <ImageButton android:id="@+id/widget_previous" android:layout_width="38dp" android:layout_height="42dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_previous" android:tint="#FFFFFF" android:contentDescription="السابق"/>
+                <ImageButton android:id="@+id/widget_play_pause" android:layout_width="46dp" android:layout_height="42dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_play" android:tint="#8BDCC8" android:contentDescription="تشغيل أو إيقاف"/>
+                <ImageButton android:id="@+id/widget_next" android:layout_width="38dp" android:layout_height="42dp" android:background="@android:color/transparent" android:src="@android:drawable/ic_media_next" android:tint="#FFFFFF" android:contentDescription="التالي"/>
+            </LinearLayout>
+        </LinearLayout>
+        <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#33445566"/>
+        <ListView android:id="@+id/widget_track_list" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:divider="#33445566" android:dividerHeight="1dp" android:cacheColorHint="#00000000" android:scrollbars="vertical"/>
     </LinearLayout>
-    <ListView android:id="@+id/widget_track_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="#33445566" android:dividerHeight="1dp" android:cacheColorHint="#00000000" android:scrollbars="vertical"/>
 </LinearLayout>
