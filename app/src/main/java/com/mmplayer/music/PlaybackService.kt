@@ -3,9 +3,12 @@ package com.mmplayer.music
 import android.content.ContentUris
 import android.database.Cursor
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
@@ -19,6 +22,32 @@ import com.google.common.util.concurrent.ListenableFuture
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
     private var mediaLibrarySession: MediaLibrarySession? = null
+    private val widgetHandler = Handler(Looper.getMainLooper())
+    private val widgetTicker = object : Runnable {
+        override fun run() {
+            val player = mediaLibrarySession?.player ?: return
+            val item = player.currentMediaItem
+            val id = item?.mediaId?.removePrefix("mmplayer_track:")?.toLongOrNull() ?: -1L
+            getSharedPreferences("mmplayer", MODE_PRIVATE).edit()
+                .putLong("last_track_id", id)
+                .putLong("last_position_ms", player.currentPosition.coerceAtLeast(0L))
+                .putBoolean("playing", player.isPlaying)
+                .apply()
+            MiraPlayerWidgetProvider.updateAll(this@PlaybackService)
+            if (player.isPlaying) widgetHandler.postDelayed(this, 5000L)
+        }
+    }
+    private val widgetPlayerListener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            widgetHandler.removeCallbacks(widgetTicker)
+            widgetTicker.run()
+        }
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putBoolean("playing", isPlaying).apply()
+            widgetHandler.removeCallbacks(widgetTicker)
+            if (isPlaying) widgetTicker.run() else MiraPlayerWidgetProvider.updateAll(this@PlaybackService)
+        }
+    }
 
     private val libraryCallback = object : MediaLibrarySession.Callback {
         override fun onAddMediaItems(
@@ -87,14 +116,18 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         audioSessionId = player.audioSessionId
+        player.addListener(widgetPlayerListener)
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, libraryCallback).build()
+        widgetTicker.run()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         mediaLibrarySession
 
     override fun onDestroy() {
+        widgetHandler.removeCallbacks(widgetTicker)
         mediaLibrarySession?.let { session ->
+            session.player.removeListener(widgetPlayerListener)
             session.player.release()
             session.release()
         }
