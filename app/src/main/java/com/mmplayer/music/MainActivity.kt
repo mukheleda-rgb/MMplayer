@@ -247,7 +247,9 @@ class MainActivity : ComponentActivity() {
                     val trackId = mediaId.removePrefix("mmplayer_track:").toLongOrNull()
                     current = activeQueue.getOrNull(player.currentMediaItemIndex)
                         ?: trackId?.let { id -> tracks.firstOrNull { it.id == id } }
+                    current?.let { getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putLong("last_track_id", it.id).apply() }
                     playing = player.isPlaying
+                    MiraPlayerWidgetProvider.updateAll(this@MainActivity)
                     if (fadeDurationMs > 0L) {
                         val generation = ++fadeGeneration
                         player.volume = 0f
@@ -276,9 +278,16 @@ class MainActivity : ComponentActivity() {
         // Update progress only while the Activity is visible.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var lastWidgetRefresh = 0L
                 while (isActive) {
                     if (::player.isInitialized && player.mediaItemCount > 0) {
                         currentPositionMs = player.currentPosition
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastWidgetRefresh >= 10_000L) {
+                            getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putLong("last_track_id", current?.id ?: -1L).putLong("last_position_ms", currentPositionMs).apply()
+                            MiraPlayerWidgetProvider.updateAll(this@MainActivity)
+                            lastWidgetRefresh = now
+                        }
                         if (fadeDurationMs > 0L && player.isPlaying && player.duration > 0L && player.currentMediaItemIndex < player.mediaItemCount - 1) {
                             val remaining = player.duration - player.currentPosition
                             if (remaining in 1..fadeDurationMs) player.volume = (remaining.toFloat() / fadeDurationMs).coerceIn(0f, 1f)
@@ -588,7 +597,11 @@ class MainActivity : ComponentActivity() {
             getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putString("equalizer_levels", JSONArray(equalizerLevels).toString()).apply()
         } catch (_: Exception) { }
     }
-    override fun onPause() { super.onPause(); if (::player.isInitialized && current != null && player.mediaItemCount > 0) getSharedPreferences("mmplayer", 0).edit().putLong("last_track_id", current!!.id).putLong("last_position_ms", player.currentPosition).apply() }
+    override fun onPause() {
+        super.onPause()
+        if (::player.isInitialized && current != null && player.mediaItemCount > 0) getSharedPreferences("mmplayer", 0).edit().putLong("last_track_id", current!!.id).putLong("last_position_ms", player.currentPosition).apply()
+        MiraPlayerWidgetProvider.updateAll(this)
+    }
     override fun onDestroy() { equalizer?.release(); controllerFuture?.let { MediaController.releaseFuture(it) }; controllerFuture = null; super.onDestroy() }
 }
 @Composable
