@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="250dp" android:minHeight="250dp"
-    android:minResizeWidth="220dp" android:minResizeHeight="180dp"
+    android:minWidth="146dp"
+    android:minHeight="286dp"
+    android:minResizeWidth="146dp"
+    android:minResizeHeight="286dp"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/mira_player_widget"
     android:resizeMode="horizontal|vertical"
