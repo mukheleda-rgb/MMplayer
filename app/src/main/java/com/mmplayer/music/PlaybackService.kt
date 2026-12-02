@@ -33,19 +33,20 @@ class PlaybackService : MediaLibraryService() {
                 .putLong("last_position_ms", player.currentPosition.coerceAtLeast(0L))
                 .putBoolean("playing", player.isPlaying)
                 .apply()
-            MiraPlayerWidgetProvider.updateAll(this@PlaybackService)
+            MiraPlayerWidgetProvider.updateProgressAll(this@PlaybackService)
             if (player.isPlaying) widgetHandler.postDelayed(this, 5000L)
         }
     }
     private val widgetPlayerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             widgetHandler.removeCallbacks(widgetTicker)
+            MiraPlayerWidgetProvider.updateAll(this@PlaybackService)
             widgetTicker.run()
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putBoolean("playing", isPlaying).apply()
             widgetHandler.removeCallbacks(widgetTicker)
-            if (isPlaying) widgetTicker.run() else MiraPlayerWidgetProvider.updateAll(this@PlaybackService)
+            if (isPlaying) widgetTicker.run() else MiraPlayerWidgetProvider.updateProgressAll(this@PlaybackService)
         }
         override fun onRepeatModeChanged(repeatMode: Int) {
             getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putInt("repeat_mode", repeatMode).apply()
