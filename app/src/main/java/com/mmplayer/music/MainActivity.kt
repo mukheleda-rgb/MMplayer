@@ -726,7 +726,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var playerSettingsDialog by remember { mutableStateOf(false) }
     var playerEffect by remember { mutableStateOf(prefs.getString("player_effect", "glow") ?: "glow") }
     var playerTheme by remember { mutableStateOf(prefs.getString("player_theme", "3d") ?: "3d") }
-    var playerTitleEffect by remember { mutableStateOf(prefs.getString("player_title_effect", "aurora") ?: "aurora") }
+    var playerTitleEffect by remember { mutableStateOf(prefs.getString("player_title_effect", "edges")?.let { if (it == "none" || it == "gold" || it == "edges") it else "edges" } ?: "edges") }
     var playerBackgroundImage by remember { mutableStateOf(prefs.getString("player_background_image", "") ?: "") }
     var addTrackCategory by remember { mutableStateOf("music") }
     var addTrackSort by remember { mutableStateOf("date") }
@@ -1733,20 +1733,12 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                     }
                     Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
-                    Text(tr("التأثير البصري لشاشة المشغل", "Full player visual effect"), color = th.accent, fontWeight = FontWeight.Bold)
-                    Text(tr("يظهر التأثير على خلفية شاشة المشغل بالكامل، ويمكن إيقافه.", "The effect fills the player background and can be turned off."), color = secondaryText, fontSize = 11.sp)
+                    Text(tr("إضاءة أطراف شاشة المشغل", "Player edge lighting"), color = th.accent, fontWeight = FontWeight.Bold)
+                    Text(tr("تتغير الألوان على حواف الشاشة فقط دون مؤثرات تغطي الخلفية أو تحيط بالمحتوى بمستطيلات.", "Color animation stays on the screen edges only; no full-screen overlays or rectangular frames."), color = secondaryText, fontSize = 11.sp)
                     listOf(
-                        "none" to tr("بدون تأثير", "No effect"),
-                        "aurora" to tr("الشفق المتوهج", "Aurora glow"),
-                        "neon" to tr("نيون مضيء", "Neon sign"),
-                        "pulse" to tr("نبض ضوئي", "Pulse"),
-                        "shimmer" to tr("لمعان متحرك", "Shimmer"),
-                        "orbit" to tr("مدارات ضوئية", "Orbit"),
-                        "waves" to tr("موجات صوتية", "Sound waves"),
-                        "rainbow" to tr("ألوان طيفية", "Rainbow"),
-                        "glitch" to tr("وميض رقمي", "Digital glitch"),
-                        "gold" to tr("ذهبي فاخر", "Luxury gold"),
-                        "minimal" to tr("خط أنيق", "Elegant underline")
+                        "none" to tr("بدون إضاءة", "Off"),
+                        "edges" to tr("ألوان متغيرة على الأطراف", "Animated edge colors"),
+                        "gold" to tr("ذهبي فاخر", "Luxury gold")
                     ).forEach { (value, label) ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (playerTitleEffect == value) th.accent.copy(alpha = .16f) else Color.Transparent).clickable { playerTitleEffect = value; prefs.edit().putString("player_title_effect", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(label, color = primaryText, modifier = Modifier.weight(1f))
@@ -2118,8 +2110,9 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         if (playerTheme == "wave" || playerTheme == "neon" || playerTheme == "ambient") WaveformBars(playing, playerAccent, Modifier.fillMaxWidth().height(40.dp).padding(top = 8.dp))
         Spacer(Modifier.height(24.dp))
         AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "now-playing-track") { animatedTrack ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                PlayerTrackTitleEffect(animatedTrack.title, animatedTrack.artist, playerTitleEffect, playerAccent, th.secondaryText)
+            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(animatedTrack.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(animatedTrack.artist, color = th.secondaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Column(Modifier.fillMaxWidth()) {
@@ -2192,35 +2185,30 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlayerScreenEffect(effect: String, accent: Color, phase: Float) {
     val w = size.width
     val h = size.height
+    val shift = (sin(phase) + 1f) * 0.5f
     val gold = Color(0xFFFFD98A)
-    val palette = when (effect) {
-        "rainbow" -> listOf(Color(0xFFFF668A), Color(0xFFFFD166), Color(0xFF70E1C1), Color(0xFF69B7FF), Color(0xFFB88CFF))
-        "neon" -> listOf(Color(0xFF45E8FF), Color(0xFFB85CFF), Color(0xFF45E8FF))
-        "gold" -> listOf(gold, Color(0xFFC58A35), Color(0xFFFFF0BD))
-        "aurora" -> listOf(Color(0xFF45D9C5), Color(0xFF7C83FF), Color(0xFF45D9C5))
-        "waves" -> listOf(Color(0xFF48D6C8), Color(0xFF6CA8FF), Color(0xFF48D6C8))
-        "pulse" -> listOf(accent, Color.White, accent)
-        "shimmer" -> listOf(accent.copy(alpha = .35f), accent, accent.copy(alpha = .35f))
-        "orbit" -> listOf(accent, Color(0xFF8E7BFF), accent)
-        "glitch" -> listOf(Color(0xFF45E8FF), Color(0xFFFF4F8B), Color(0xFF45E8FF))
-        "minimal" -> listOf(accent.copy(alpha = .4f), accent, accent.copy(alpha = .4f))
-        else -> listOf(accent, accent.copy(alpha = .5f), accent)
+    val palette = if (effect == "gold") {
+        listOf(Color(0xFFFFE7A8), Color(0xFFC58A35), Color(0xFFFFF4D2), Color(0xFF9B6A25))
+    } else {
+        listOf(accent, Color(0xFF63D8F2), Color(0xFFB58CFF), Color(0xFF63D8C0))
     }
-    val shift = (sin(phase) + 1f) * .5f
-    val c1 = palette[0]
-    val c2 = palette[1]
-    val c3 = palette[2]
-    val band = (h * .075f).coerceAtLeast(22f)
-    drawRect(Brush.verticalGradient(listOf(c1.copy(alpha = .30f + .12f * shift), Color.Transparent)), Offset.Zero, androidx.compose.ui.geometry.Size(w, band * 2f))
-    drawRect(Brush.verticalGradient(listOf(Color.Transparent, c2.copy(alpha = .26f + .12f * (1f - shift)))), Offset(0f, h - band * 2f), androidx.compose.ui.geometry.Size(w, band * 2f))
-    drawRect(Brush.horizontalGradient(listOf(c3.copy(alpha = .24f + .10f * shift), Color.Transparent)), Offset.Zero, androidx.compose.ui.geometry.Size(band * 1.5f, h))
-    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, c1.copy(alpha = .24f + .10f * (1f - shift)))), Offset(w - band * 1.5f, 0f), androidx.compose.ui.geometry.Size(band * 1.5f, h))
-    drawRoundRect(Brush.linearGradient(listOf(c1.copy(alpha = .55f), c2.copy(alpha = .35f), c3.copy(alpha = .55f))), Offset(2f, 2f), androidx.compose.ui.geometry.Size(w - 4f, h - 4f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(30f), style = Stroke(width = 1.4f))
+    val c1 = palette[(phase / 1.5708f).toInt().mod(palette.size)]
+    val c2 = palette[((phase / 1.5708f).toInt() + 1).mod(palette.size)]
+    val edgeAlpha = if (effect == "gold") 0.82f else 0.62f
+    val thickness = 3.2f.dp.toPx()
+    val topBrush = Brush.horizontalGradient(listOf(Color.Transparent, c1.copy(alpha = edgeAlpha * (0.65f + shift * 0.35f)), c2.copy(alpha = edgeAlpha), Color.Transparent))
+    val bottomBrush = Brush.horizontalGradient(listOf(Color.Transparent, c2.copy(alpha = edgeAlpha), c1.copy(alpha = edgeAlpha * (0.65f + (1f - shift) * 0.35f)), Color.Transparent))
+    val leftBrush = Brush.verticalGradient(listOf(Color.Transparent, c2.copy(alpha = edgeAlpha), c1.copy(alpha = edgeAlpha * (0.65f + shift * 0.35f)), Color.Transparent))
+    val rightBrush = Brush.verticalGradient(listOf(Color.Transparent, c1.copy(alpha = edgeAlpha), c2.copy(alpha = edgeAlpha * (0.65f + (1f - shift) * 0.35f)), Color.Transparent))
+    drawLine(topBrush, Offset(0f, thickness / 2f), Offset(w, thickness / 2f), thickness)
+    drawLine(bottomBrush, Offset(0f, h - thickness / 2f), Offset(w, h - thickness / 2f), thickness)
+    drawLine(leftBrush, Offset(thickness / 2f, 0f), Offset(thickness / 2f, h), thickness)
+    drawLine(rightBrush, Offset(w - thickness / 2f, 0f), Offset(w - thickness / 2f, h), thickness)
     if (effect == "gold") {
-        for (i in 0..28) {
-            val x = (i * 97f + sin(phase + i) * 16f) % w
-            val y = if (i % 2 == 0) 8f + (i % 7) * 3f else h - 8f - (i % 7) * 3f
-            drawCircle(gold.copy(alpha = .24f + .22f * shift), 1.5f + (i % 3), Offset(x, y))
+        for (i in 0..17) {
+            val x = (i * 113f + sin(phase + i) * 13f).mod(w)
+            val y = if (i % 2 == 0) 8.dp.toPx() + (i % 5) * 3.dp.toPx() else h - 8.dp.toPx() - (i % 5) * 3.dp.toPx()
+            drawCircle(gold.copy(alpha = 0.32f + 0.30f * shift), (1.1f + (i % 2) * 0.7f).dp.toPx(), Offset(x, y))
         }
     }
 }
