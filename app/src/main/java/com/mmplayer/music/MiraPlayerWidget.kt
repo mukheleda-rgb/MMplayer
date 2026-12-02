@@ -45,6 +45,36 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
             ids.forEach { updateOne(context, manager, it) }
         }
 
+        fun updateProgressAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, MiraPlayerWidgetProvider::class.java))
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val cache = runCatching { JSONArray(prefs.getString("library_cache_v1", "[]") ?: "[]") }.getOrDefault(JSONArray())
+            val lastId = prefs.getLong("last_track_id", -1L)
+            var title = "MIRA • المشغّل"
+            var artist = ""
+            var duration = 0L
+            for (i in 0 until cache.length()) {
+                val item = cache.optJSONObject(i) ?: continue
+                if (item.optLong("id") == lastId) {
+                    title = item.optString("title", title)
+                    artist = item.optString("artist", "")
+                    duration = item.optLong("duration")
+                    break
+                }
+            }
+            val position = prefs.getLong("last_position_ms", 0L).coerceIn(0L, duration.coerceAtLeast(0L))
+            val progress = if (duration > 0L) ((position * 100L) / duration).toInt().coerceIn(0, 100) else 0
+            ids.forEach { id ->
+                val partial = RemoteViews(context.packageName, R.layout.mira_player_widget)
+                partial.setTextViewText(R.id.widget_current_title, if (artist.isBlank()) title else "$title\\n$artist")
+                partial.setProgressBar(R.id.widget_progress, 100, progress, false)
+                partial.setTextViewText(R.id.widget_time, "${formatTime(position)} / ${formatTime(duration)}")
+                partial.setImageViewResource(R.id.widget_play_pause, if (prefs.getBoolean("playing", false)) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+                manager.partiallyUpdateAppWidget(id, partial)
+            }
+        }
+
         private fun updateOne(context: Context, manager: AppWidgetManager, id: Int) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val views = RemoteViews(context.packageName, R.layout.mira_player_widget)
