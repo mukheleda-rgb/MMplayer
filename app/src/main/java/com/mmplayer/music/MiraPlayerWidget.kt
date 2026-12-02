@@ -85,16 +85,24 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_play_pause, broadcast(ACTION_CONTROL, "toggle"))
             views.setOnClickPendingIntent(R.id.widget_next, broadcast(ACTION_CONTROL, "next"))
             views.setImageViewResource(R.id.widget_play_pause, if (prefs.getBoolean("playing", false)) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
-            val serviceIntent = Intent(context, MiraPlayerWidgetRemoteViewsService::class.java)
-            views.setRemoteAdapter(R.id.widget_track_list, serviceIntent)
-            val clickTemplate = PendingIntent.getBroadcast(
-                context, id * 37 + 9,
-                Intent(context, MiraWidgetActionReceiver::class.java).setAction(ACTION_TRACK),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            views.setPendingIntentTemplate(R.id.widget_track_list, clickTemplate)
+            // Publish the player surface first. If the launcher cannot bind the
+            // remote list service, the widget must still show its controls.
             manager.updateAppWidget(id, views)
-            manager.notifyAppWidgetViewDataChanged(id, R.id.widget_track_list)
+
+            runCatching {
+                val serviceIntent = Intent(context, MiraPlayerWidgetRemoteViewsService::class.java)
+                    .setData(Uri.parse("mira-widget://tracks/$id"))
+                views.setRemoteAdapter(R.id.widget_track_list, serviceIntent)
+                views.setEmptyView(R.id.widget_track_list, R.id.widget_list_empty)
+                val clickTemplate = PendingIntent.getBroadcast(
+                    context, id * 37 + 9,
+                    Intent(context, MiraWidgetActionReceiver::class.java).setAction(ACTION_TRACK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                views.setPendingIntentTemplate(R.id.widget_track_list, clickTemplate)
+                manager.updateAppWidget(id, views)
+                manager.notifyAppWidgetViewDataChanged(id, R.id.widget_track_list)
+            }
         }
     }
 }
