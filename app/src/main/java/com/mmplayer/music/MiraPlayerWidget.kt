@@ -84,6 +84,7 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_previous, broadcast(ACTION_CONTROL, "previous"))
             views.setOnClickPendingIntent(R.id.widget_play_pause, broadcast(ACTION_CONTROL, "toggle"))
             views.setOnClickPendingIntent(R.id.widget_next, broadcast(ACTION_CONTROL, "next"))
+            views.setImageViewResource(R.id.widget_play_pause, if (prefs.getBoolean("playing", false)) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
             val serviceIntent = Intent(context, MiraPlayerWidgetRemoteViewsService::class.java)
             views.setRemoteAdapter(R.id.widget_track_list, serviceIntent)
             val clickTemplate = PendingIntent.getBroadcast(
@@ -213,6 +214,7 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                         prefs.edit().putLong("last_track_id", queue[selected].id).putLong("last_position_ms", 0L).apply()
                     }
                 }
+                context.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE).edit().putBoolean("playing", controller.isPlaying).apply()
                 MiraPlayerWidgetProvider.updateAll(context)
                 MediaController.releaseFuture(future)
             } catch (_: Exception) {
