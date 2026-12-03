@@ -210,9 +210,11 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
     }
 
     private fun connectAndAct(context: Context, intent: Intent, pendingResult: PendingResult) {
+        // Use the application context: a manifest BroadcastReceiver context must not bind to services.
+        val appContext = context.applicationContext
         val future = try {
-            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-            MediaController.Builder(context, token).buildAsync()
+            val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
+            MediaController.Builder(appContext, token).buildAsync()
         } catch (error: Exception) {
             Log.e("MiraWidget", "Unable to create MediaController from widget action", error)
             pendingResult.finish()
@@ -288,7 +290,7 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                 runCatching { MediaController.releaseFuture(future) }
                 pendingResult.finish()
             }
-        }, context.mainExecutor)
+        }, androidx.core.content.ContextCompat.getMainExecutor(appContext))
     }
 
     private data class WidgetTrack(val id: Long, val title: String, val artist: String, val duration: Long, val quran: Boolean)
