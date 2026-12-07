@@ -285,7 +285,7 @@ class MainActivity : ComponentActivity() {
                 }
             })
             setContent {
-                MMApp(tracks, current, playing, activeQueue, { track, queue -> play(track, queue) }, { resumeLastTrack() }, { toggle() }, { step(1) }, { step(-1) }, { refreshLibrary() }, libraryMessage, repeatMode, { cycleRepeat() }, shuffleEnabled, { toggleShuffle() }, equalizerEnabled, equalizerLevels, equalizerRange, { updateEqualizerEnabled(it) }, { band, level -> setEqualizerBand(band, level) }, fadeDurationMs, { fadeDurationMs = it.coerceIn(0L, 8000L); getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putLong("fade_duration_ms", fadeDurationMs).apply(); player.volume = 1f }, currentPositionState, { position -> if (player.mediaItemCount > 0) player.seekTo(position.coerceIn(0L, player.duration.coerceAtLeast(0L))) }, { items, done -> requestDeleteTracks(items, done) })
+                MMApp(tracks, current, playing, activeQueue, { track, queue -> play(track, queue) }, { queue, random -> if (queue.isNotEmpty()) { if (shuffleEnabled != random) toggleShuffle(); play(if (random) queue.random() else queue.first(), queue) } }, { resumeLastTrack() }, { toggle() }, { step(1) }, { step(-1) }, { refreshLibrary() }, libraryMessage, repeatMode, { cycleRepeat() }, shuffleEnabled, { toggleShuffle() }, equalizerEnabled, equalizerLevels, equalizerRange, { updateEqualizerEnabled(it) }, { band, level -> setEqualizerBand(band, level) }, fadeDurationMs, { fadeDurationMs = it.coerceIn(0L, 8000L); getSharedPreferences("mmplayer", MODE_PRIVATE).edit().putLong("fade_duration_ms", fadeDurationMs).apply(); player.volume = 1f }, currentPositionState, { position -> if (player.mediaItemCount > 0) player.seekTo(position.coerceIn(0L, player.duration.coerceAtLeast(0L))) }, { items, done -> requestDeleteTracks(items, done) })
             }
             refreshLibrary()
         }, ContextCompat.getMainExecutor(this))
@@ -660,7 +660,7 @@ private fun putLists(c: Context, m: Map<String, List<Long>>) { val j = JSONObjec
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, playerQueue: List<Track>, play: (Track, List<Track>) -> Unit, resumeLast: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, refresh: () -> Unit, libraryMessage: String, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, equalizerEnabled: Boolean, equalizerLevels: List<Int>, equalizerRange: IntRange, setEqualizerEnabled: (Boolean) -> Unit, setEqualizerBand: (Int, Int) -> Unit, fadeDurationMs: Long, setFadeDuration: (Long) -> Unit, currentPositionMs: State<Long>, seekTo: (Long) -> Unit, deleteTracks: (List<Track>, (Boolean) -> Unit) -> Unit) {
+private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, playerQueue: List<Track>, play: (Track, List<Track>) -> Unit, playPlaylist: (List<Track>, Boolean) -> Unit, resumeLast: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, refresh: () -> Unit, libraryMessage: String, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, equalizerEnabled: Boolean, equalizerLevels: List<Int>, equalizerRange: IntRange, setEqualizerEnabled: (Boolean) -> Unit, setEqualizerBand: (Int, Int) -> Unit, fadeDurationMs: Long, setFadeDuration: (Long) -> Unit, currentPositionMs: State<Long>, seekTo: (Long) -> Unit, deleteTracks: (List<Track>, (Boolean) -> Unit) -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("mmplayer", 0) }
     var lang by remember { mutableStateOf(prefs.getString("lang", "ar") ?: "ar") }
@@ -1058,6 +1058,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                                     Text(name, color = primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                                                     Text(lists[name].orEmpty().size.toString() + " " + tr("ملف", "tracks"), color = secondaryText, fontSize = 12.sp)
+                                                    val playlistTracks = lists[name].orEmpty().mapNotNull { id -> tracks.firstOrNull { it.id == id } }
+                                                    PlaylistPlaybackButtons(playlistTracks, playPlaylist, th, ar)
                                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                                         IconButton(onClick = { activeList = name; exportFile.launch(name + ".m3u") }) { Icon(Icons.Rounded.FileDownload, null, tint = th.accent) }
                                                         IconButton(onClick = { pendingDeletePlaylist = name }) { Icon(Icons.Rounded.Delete, null, tint = Color(0xFFFF8888)) }
@@ -1068,13 +1070,16 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     } else {
                                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp, horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                             items(lists.keys.toList(), key = { it }) { name ->
-                                                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }.padding(horizontal = 14.dp, vertical = 13.dp)) {
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                                     val cover = lists[name].orEmpty().firstNotNullOfOrNull { id -> visibleTracks.firstOrNull { it.id == id } }
                                                     if (cover != null) Art(cover, Modifier.size(48.dp), th) else Icon(Icons.Rounded.QueueMusic, null, tint = th.accent)
                                                     Text(name, color = primaryText, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
                                                     Text(lists[name].orEmpty().size.toString(), color = secondaryText)
                                                     IconButton(onClick = { activeList = name; exportFile.launch(name + ".m3u") }) { Icon(Icons.Rounded.FileDownload, null, tint = th.accent) }
                                                     IconButton(onClick = { pendingDeletePlaylist = name }) { Icon(Icons.Rounded.Delete, null, tint = Color(0xFFFF8888)) }
+                                                }
+                                                PlaylistPlaybackButtons(lists[name].orEmpty().mapNotNull { id -> tracks.firstOrNull { it.id == id } }, playPlaylist, th, ar)
                                                 }
                                             }
                                         }
@@ -1251,6 +1256,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         IconButton(onClick = { addTracksToList = emptySet(); addTrackSearch = ""; dialog = "add_tracks_to_list" }) { Icon(Icons.Rounded.Add, null, tint = th.accent) }
                                         IconButton(onClick = { exportFile.launch(activeList + ".m3u") }) { Icon(Icons.Rounded.FileDownload, null, tint = th.accent) }
                                     }
+                                }
+                                if (activeTab == "playlist") {
+                                    PlaylistPlaybackButtons(lists[activeList].orEmpty().mapNotNull { id -> tracks.firstOrNull { it.id == id } }, playPlaylist, th, ar)
                                 }
                                 var sortMenu by remember { mutableStateOf(false) }
                                 Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -2764,5 +2772,18 @@ private fun NeumorphicPlayerButton(
     ) {
         Box(Modifier.fillMaxSize().padding(3.dp).border(1.dp, Color.Black.copy(alpha = if (primary) 0.06f else 0.25f), shape))
         Icon(icon, contentDescription = description, tint = if (primary) Color(0xFF10141B) else Color(0xFFE5EAF3), modifier = Modifier.size(if (primary) 38.dp else 30.dp))
+    }
+}
+
+
+@Composable
+private fun PlaylistPlaybackButtons(queue: List<Track>, playPlaylist: (List<Track>, Boolean) -> Unit, th: AppTheme, ar: Boolean) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        IconButton(enabled = queue.isNotEmpty(), onClick = { playPlaylist(queue, false) }, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Rounded.PlayArrow, if (ar) "تشغيل القائمة" else "Play playlist", tint = th.accent.copy(alpha = if (queue.isNotEmpty()) 1f else .35f))
+        }
+        IconButton(enabled = queue.isNotEmpty(), onClick = { playPlaylist(queue, true) }, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Rounded.Shuffle, if (ar) "تشغيل عشوائي للقائمة" else "Shuffle playlist", tint = th.accent.copy(alpha = if (queue.isNotEmpty()) 1f else .35f))
+        }
     }
 }
