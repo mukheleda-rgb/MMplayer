@@ -738,7 +738,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var playerSettingsDialog by remember { mutableStateOf(false) }
     var playerEffect by remember { mutableStateOf(prefs.getString("player_effect", "glow") ?: "glow") }
     var playerTheme by remember { mutableStateOf(prefs.getString("player_theme", "3d") ?: "3d") }
-    var playerTitleEffect by remember { mutableStateOf(prefs.getString("player_title_effect", "edges")?.let { if (it == "none" || it == "gold" || it == "edges") it else "edges" } ?: "edges") }
     var playerBackgroundImage by remember { mutableStateOf(prefs.getString("player_background_image", "") ?: "") }
     var addTrackCategory by remember { mutableStateOf("music") }
     var addTrackSort by remember { mutableStateOf("date") }
@@ -863,7 +862,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         }
         AnimatedContent(targetState = expanded && current != null, transitionSpec = { (fadeIn(tween(230)) + scaleIn(initialScale = 0.94f, animationSpec = tween(230))) togetherWith (fadeOut(tween(170)) + scaleOut(targetScale = 0.97f, animationSpec = tween(170))) }, label = "player-expand-collapse") { showFullPlayer ->
         if (showFullPlayer && current != null) {
-            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, playerTitleEffect, playerBackgroundImage, { playerBackgroundPicker.launch(arrayOf("image/*")) }, { playerBackgroundImage = ""; prefs.edit().remove("player_background_image").apply() }, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true })
+            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, playerBackgroundImage, { playerBackgroundPicker.launch(arrayOf("image/*")) }, { playerBackgroundImage = ""; prefs.edit().remove("player_background_image").apply() }, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true })
         } else {
             Scaffold(containerColor = th.bg, bottomBar = {
                 Column {
@@ -1753,19 +1752,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                     }
                     Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
-                    Text(tr("إضاءة أطراف شاشة المشغل", "Player edge lighting"), color = th.accent, fontWeight = FontWeight.Bold)
-                    Text(tr("تتغير الألوان على حواف الشاشة فقط دون مؤثرات تغطي الخلفية أو تحيط بالمحتوى بمستطيلات.", "Color animation stays on the screen edges only; no full-screen overlays or rectangular frames."), color = secondaryText, fontSize = 11.sp)
-                    listOf(
-                        "none" to tr("بدون إضاءة", "Off"),
-                        "edges" to tr("ألوان متغيرة على الأطراف", "Animated edge colors"),
-                        "gold" to tr("ذهبي فاخر", "Luxury gold")
-                    ).forEach { (value, label) ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (playerTitleEffect == value) th.accent.copy(alpha = .16f) else Color.Transparent).clickable { playerTitleEffect = value; prefs.edit().putString("player_title_effect", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, color = primaryText, modifier = Modifier.weight(1f))
-                            if (playerTitleEffect == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
-                        }
-                    }
-                    Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                     Text(tr("خلفية شاشة المشغل", "Player screen background"), color = th.accent, fontWeight = FontWeight.Bold)
                     TextButton(onClick = { playerBackgroundPicker.launch(arrayOf("image/*")) }) { Icon(Icons.Rounded.Image, null); Text(tr("اختيار صورة من الهاتف", "Choose image from phone")) }
                     if (playerBackgroundImage.isNotBlank()) TextButton(onClick = { playerBackgroundImage = ""; prefs.edit().remove("player_background_image").apply() }) { Icon(Icons.Rounded.DeleteOutline, null); Text(tr("إزالة صورة الخلفية", "Remove background image")) }
@@ -2042,15 +2028,8 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerTitleEffect: String, playerBackgroundImage: String, choosePlayerBackground: () -> Unit, clearPlayerBackground: () -> Unit, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
+private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerBackgroundImage: String, choosePlayerBackground: () -> Unit, clearPlayerBackground: () -> Unit, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
-    val screenEffectTransition = rememberInfiniteTransition(label = "player-edge-colors")
-    val screenPhase by screenEffectTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28318f,
-        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), RepeatMode.Restart),
-        label = "player-edge-colors-phase"
-    )
     val playerBackground = when (playerTheme) {
         "3d" -> Color(0xFF171A22)
         "glass" -> Color(0xCC17212D)
@@ -2095,7 +2074,6 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         }
         Column(Modifier.fillMaxSize()
         .background(if (playerBackgroundImage.isBlank()) Brush.verticalGradient(listOf(playerBackground, when (playerTheme) { "3d" -> Color(0xFF202D40); "cinematic" -> Color(0xFF19151D); "vinyl" -> Color(0xFF211B30); else -> playerBackground }, Color(0xFF080A10))) else Brush.verticalGradient(listOf(playerBackground.copy(alpha = .58f), playerBackground.copy(alpha = .64f), Color(0xD9080A10))))
-        .drawBehind { if (playerTitleEffect != "none") drawPlayerScreenEffect(playerTitleEffect, playerAccent, screenPhase) }
         .pointerInput(track.id) {
         detectDragGestures(onDragEnd = { if (dy > 85) close() else if (dx < -60) next() else if (dx > 60) previous(); dx = 0f; dy = 0f }) { change, d -> dx += d.x; dy += d.y; change.consume() }
     }.padding(horizontal = 20.dp).navigationBarsPadding()) {
@@ -2202,37 +2180,6 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
     }
     }
 }
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlayerScreenEffect(effect: String, accent: Color, phase: Float) {
-    val w = size.width
-    val h = size.height
-    val shift = (sin(phase) + 1f) * 0.5f
-    val gold = Color(0xFFFFD98A)
-    val palette = if (effect == "gold") {
-        listOf(Color(0xFFFFE7A8), Color(0xFFC58A35), Color(0xFFFFF4D2), Color(0xFF9B6A25))
-    } else {
-        listOf(accent, Color(0xFF63D8F2), Color(0xFFB58CFF), Color(0xFF63D8C0))
-    }
-    val c1 = palette[(phase / 1.5708f).toInt().mod(palette.size)]
-    val c2 = palette[((phase / 1.5708f).toInt() + 1).mod(palette.size)]
-    val edgeAlpha = if (effect == "gold") 0.82f else 0.62f
-    val thickness = 3.2f.dp.toPx()
-    val topBrush = Brush.horizontalGradient(listOf(Color.Transparent, c1.copy(alpha = edgeAlpha * (0.65f + shift * 0.35f)), c2.copy(alpha = edgeAlpha), Color.Transparent))
-    val bottomBrush = Brush.horizontalGradient(listOf(Color.Transparent, c2.copy(alpha = edgeAlpha), c1.copy(alpha = edgeAlpha * (0.65f + (1f - shift) * 0.35f)), Color.Transparent))
-    val leftBrush = Brush.verticalGradient(listOf(Color.Transparent, c2.copy(alpha = edgeAlpha), c1.copy(alpha = edgeAlpha * (0.65f + shift * 0.35f)), Color.Transparent))
-    val rightBrush = Brush.verticalGradient(listOf(Color.Transparent, c1.copy(alpha = edgeAlpha), c2.copy(alpha = edgeAlpha * (0.65f + (1f - shift) * 0.35f)), Color.Transparent))
-    drawLine(topBrush, Offset(0f, thickness / 2f), Offset(w, thickness / 2f), thickness)
-    drawLine(bottomBrush, Offset(0f, h - thickness / 2f), Offset(w, h - thickness / 2f), thickness)
-    drawLine(leftBrush, Offset(thickness / 2f, 0f), Offset(thickness / 2f, h), thickness)
-    drawLine(rightBrush, Offset(w - thickness / 2f, 0f), Offset(w - thickness / 2f, h), thickness)
-    if (effect == "gold") {
-        for (i in 0..17) {
-            val x = (i * 113f + sin(phase + i) * 13f).mod(w)
-            val y = if (i % 2 == 0) 8.dp.toPx() + (i % 5) * 3.dp.toPx() else h - 8.dp.toPx() - (i % 5) * 3.dp.toPx()
-            drawCircle(gold.copy(alpha = 0.32f + 0.30f * shift), (1.1f + (i % 2) * 0.7f).dp.toPx(), Offset(x, y))
-        }
-    }
-}
-
 @Composable
 private fun PlayerTrackTitleEffect(title: String, artist: String, effect: String, accent: Color, secondary: Color) {
     val transition = rememberInfiniteTransition(label = "player-title-effect")
