@@ -227,70 +227,89 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                     when (intent.getStringExtra(MiraPlayerWidgetProvider.EXTRA_CONTROL)) {
                         "previous" -> if (controller.mediaItemCount > 0) controller.seekToPreviousMediaItem()
                         "next" -> if (controller.mediaItemCount > 0) controller.seekToNextMediaItem()
-                        else -> if (controller.isPlaying) controller.pause() else controller.play()
+                        else -> {
+                            if (controller.playWhenReady) controller.pause()
+                            else if (controller.mediaItemCount > 0) {
+                                if (controller.playbackState == androidx.media3.common.Player.STATE_IDLE) controller.prepare()
+                                controller.play()
+                            } else {
+                                val lastId = appContext.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE).getLong("last_track_id", -1L)
+                                val fallback = Intent(intent).setAction(MiraPlayerWidgetProvider.ACTION_TRACK).putExtra(MiraPlayerWidgetProvider.EXTRA_TRACK_ID, lastId)
+                                // Reuse this connection and resolve the queue below.
+                                playWidgetQueue(appContext, fallback, controller)
+                            }
+                        }
                     }
                 } else {
-                    val prefs = context.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE)
-                    val selectedId = intent.getLongExtra(MiraPlayerWidgetProvider.EXTRA_TRACK_ID, -1L)
-                    val playlistName = intent.getStringExtra(MiraPlayerWidgetProvider.EXTRA_PLAYLIST).orEmpty()
-                    val cache = JSONArray(prefs.getString("library_cache_v1", "[]") ?: "[]")
-                    val tracks = buildList {
-                        for (i in 0 until cache.length()) {
-                            val obj = cache.optJSONObject(i) ?: continue
-                            val id = obj.optLong("id")
-                            add(WidgetTrack(id, obj.optString("title", "Audio"), obj.optString("artist", ""), obj.optLong("duration"), obj.optBoolean("quran")))
-                        }
-                    }
-                    val listsJson = JSONObject(prefs.getString("lists", "{}") ?: "{}")
-                    val queueIds = if (playlistName.isNotBlank()) {
-                        val ids = listsJson.optJSONArray(playlistName) ?: JSONArray()
-                        (0 until ids.length()).map { ids.optLong(it) }
-                    } else {
-                        val tab = prefs.getString(MiraPlayerWidgetProvider.TAB_KEY, "music") ?: "music"
-                        val overrides = JSONObject(prefs.getString("category_overrides", "{}") ?: "{}")
-                        tracks.filter { track ->
-                            val quran = if (overrides.has(track.id.toString())) overrides.optBoolean(track.id.toString()) else track.quran
-                            (tab == "quran") == quran
-                        }.map { it.id }
-                    }
-                    // Ignore invalid or stale IDs before handing the queue to Media3.
-                    val queue = queueIds.distinct().mapNotNull { id ->
-                        if (id <= 0L) null else tracks.firstOrNull { it.id == id }
-                    }
-                    val selectedIndex = queue.indexOfFirst { it.id == selectedId }
-                    if (queue.isNotEmpty()) {
-                        val startIndex = selectedIndex.takeIf { it >= 0 } ?: 0
-                        val mediaItems = queue.map { track ->
-                            MediaItem.Builder()
-                                .setMediaId("mmplayer_track:" + track.id)
-                                .setUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, track.id))
-                                .setMediaMetadata(
-                                    MediaMetadata.Builder()
-                                        .setTitle(track.title)
-                                        .setArtist(track.artist)
-                                        .build()
-                                )
-                                .build()
-                        }
-                        controller.setMediaItems(mediaItems, startIndex, 0L)
-                        controller.prepare()
-                        controller.play()
-                        prefs.edit()
-                            .putLong("last_track_id", queue[startIndex].id)
-                            .putLong("last_position_ms", 0L)
-                            .putBoolean("playing", true)
-                            .apply()
-                    }
+                    playWidgetQueue(appContext, intent, controller)
                 }
-                context.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE).edit().putBoolean("playing", controller.isPlaying).apply()
-                MiraPlayerWidgetProvider.updateAll(context)
+                // PlaybackService owns playback state; controller state may still be asynchronous.
+                MiraPlayerWidgetProvider.updateAll(appContext)
             } catch (error: Exception) {
                 Log.e("MiraWidget", "Widget media action failed", error)
             } finally {
-                runCatching { MediaController.releaseFuture(future) }
-                pendingResult.finish()
+                // Keep the connection alive while Media3 resolves and dispatches the queue.
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    runCatching { MediaController.releaseFuture(future) }
+                    pendingResult.finish()
+                }, 1500L)
             }
         }, androidx.core.content.ContextCompat.getMainExecutor(appContext))
+    }
+
+    private fun playWidgetQueue(context: Context, intent: Intent, controller: MediaController) {
+        val prefs = context.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE)
+        val selectedId = intent.getLongExtra(MiraPlayerWidgetProvider.EXTRA_TRACK_ID, -1L)
+        val playlistName = intent.getStringExtra(MiraPlayerWidgetProvider.EXTRA_PLAYLIST).orEmpty()
+        val cache = JSONArray(prefs.getString("library_cache_v1", "[]") ?: "[]")
+        val tracks = buildList {
+            for (i in 0 until cache.length()) {
+                val obj = cache.optJSONObject(i) ?: continue
+                val id = obj.optLong("id")
+                add(WidgetTrack(id, obj.optString("title", "Audio"), obj.optString("artist", ""), obj.optLong("duration"), obj.optBoolean("quran")))
+            }
+        }
+        val listsJson = JSONObject(prefs.getString("lists", "{}") ?: "{}")
+        val queueIds = if (playlistName.isNotBlank()) {
+            val ids = listsJson.optJSONArray(playlistName) ?: JSONArray()
+            (0 until ids.length()).map { ids.optLong(it) }
+        } else {
+            val tab = prefs.getString(MiraPlayerWidgetProvider.TAB_KEY, "music") ?: "music"
+            val overrides = JSONObject(prefs.getString("category_overrides", "{}") ?: "{}")
+            tracks.filter { track ->
+                val quran = if (overrides.has(track.id.toString())) overrides.optBoolean(track.id.toString()) else track.quran
+                (tab == "quran") == quran
+            }.map { it.id }
+        }
+        // Ignore invalid or stale IDs before handing the queue to Media3.
+        val effectiveIds = if (selectedId > 0L && selectedId !in queueIds) listOf(selectedId) + queueIds else queueIds
+        val queue = effectiveIds.distinct().mapNotNull { id ->
+            if (id <= 0L) null else tracks.firstOrNull { it.id == id }
+        }
+        val selectedIndex = queue.indexOfFirst { it.id == selectedId }
+        if (queue.isNotEmpty()) {
+            val startIndex = selectedIndex.takeIf { it >= 0 } ?: 0
+            val mediaItems = queue.map { track ->
+                MediaItem.Builder()
+                    .setMediaId("mmplayer_track:" + track.id)
+                    .setUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, track.id))
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(track.title)
+                            .setArtist(track.artist)
+                            .build()
+                    )
+                    .build()
+            }
+            controller.setMediaItems(mediaItems, startIndex, 0L)
+            controller.prepare()
+            controller.play()
+            prefs.edit()
+                .putLong("last_track_id", queue[startIndex].id)
+                .putLong("last_position_ms", 0L)
+                .putBoolean("playing", true)
+                .apply()
+        }
     }
 
     private data class WidgetTrack(val id: Long, val title: String, val artist: String, val duration: Long, val quran: Boolean)
