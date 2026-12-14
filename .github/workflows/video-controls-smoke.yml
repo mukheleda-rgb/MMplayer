@@ -50,12 +50,16 @@ jobs:
       - name: Open a synthetic video and exercise the player
         run: |
           mkdir -p video-smoke
-          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=20 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 100 -c:v libx264 -pix_fmt yuv420p -c:a aac /tmp/mira-controls.mp4
+          test -s qa-fixtures/mira-controls.mp4
           adb install -g app/build/outputs/apk/release/app-release.apk
-          adb shell mkdir -p /sdcard/Movies
-          adb push /tmp/mira-controls.mp4 /sdcard/Movies/mira-controls.mp4
-          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/mira-controls.mp4
-          adb shell am start -W -a android.intent.action.VIEW -t video/mp4 -d file:///sdcard/Movies/mira-controls.mp4 -n com.mmplayer.music/.VideoActivity
+          collection=content://media/external_primary/video/media
+          adb shell content insert --uri "$collection" --bind _display_name:s:mira_controls_smoke.mp4 --bind mime_type:s:video/mp4 --bind relative_path:s:Movies/ --bind is_pending:i:1
+          id="$(adb shell content query --uri "$collection" --projection _id:_display_name | tr -d '\r' | grep 'mira_controls_smoke.mp4' | sed -n 's/.*_id=\([0-9][0-9]*\),.*/\1/p' | head -n1)"
+          test -n "$id"
+          uri="$collection/$id"
+          adb shell content write --uri "$uri" < qa-fixtures/mira-controls.mp4
+          adb shell content update --uri "$uri" --bind is_pending:i:0
+          adb shell am start -W -a android.intent.action.VIEW -t video/mp4 -f 0x1 -d "$uri" -n com.mmplayer.music/.VideoActivity
           sleep 5
           adb exec-out screencap -p > video-smoke/player.png
           ui() { adb shell uiautomator dump /sdcard/video-ui.xml >/dev/null; adb exec-out cat /sdcard/video-ui.xml >video-smoke/"$1".xml; }
