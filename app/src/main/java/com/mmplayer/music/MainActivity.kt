@@ -622,7 +622,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { equalizer?.release(); controllerFuture?.let { MediaController.releaseFuture(it) }; controllerFuture = null; super.onDestroy() }
 }
 @Composable
-private fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier = Modifier, fontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif, animate: Boolean = true) {
+internal fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier = Modifier, fontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif, animate: Boolean = true) {
     val glow = if (animate) {
         val transition = rememberInfiniteTransition(label = "sectionTitleGlow")
         transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Reverse), label = "sectionTitleGlowAlpha").value
@@ -819,6 +819,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         val edit = metadataEdits[t.id]
         if (edit == null) t else t.copy(title = edit.optString("title", t.title), artist = edit.optString("artist", t.artist), albumName = edit.optString("album", t.albumName), customCover = edit.optString("cover").takeIf { it.isNotBlank() }?.let(Uri::parse) ?: t.customCover)
     } }
+    val rawById = remember(tracks) { tracks.associateBy { it.id } }
     val visibleById = remember(visibleTracks) { visibleTracks.associateBy { it.id } }
     val musicTracks = remember(visibleTracks) { visibleTracks.filterNot { it.quran } }
     val quranTracks = remember(visibleTracks) { visibleTracks.filter { it.quran } }
@@ -1010,31 +1011,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         "custom" -> Color(gridCardCustomColor)
                         else -> (if (isSharedBackground) sampledGlobal else sampledPerTab) ?: baseTh.panel
                     }
-                    val activeFolderCounts = if (activeTab == "quran") quranFolders else musicFolders
-                    val pageBase = when (activeTab) {
-                        "quran" -> quranAvailable
-                        "music" -> musicAvailable
-                        "playlist" -> remember(lists, activeList, visibleById) { lists[activeList].orEmpty().mapNotNull(visibleById::get) }
-                        else -> emptyList()
-                    }
-                    val pageFiltered = remember(pageBase, search, favoritesOnly, favoriteIds, quranReciter, activeTab, selectedFolder) {
-                        if (search.isBlank() && !favoritesOnly && (activeTab != "quran" || quranReciter.isBlank()) && selectedFolder.isBlank()) pageBase
-                        else pageBase.filter {
-                            (it.title.contains(search, true) || it.artist.contains(search, true)) && (!favoritesOnly || it.id in favoriteIds) &&
-                                (activeTab != "quran" || quranReciter.isBlank() || it.artist == quranReciter) &&
-                                (selectedFolder.isBlank() || libraryFolder(it) == selectedFolder)
-                        }
-                    }
-                    val sortCounts = if (sort == "popular") playCounts else emptyMap()
-                    val pageShown = remember(pageFiltered, sort, manualRanks, sortCounts) { when (sort) {
-                        "name" -> pageFiltered.sortedBy { it.title.lowercase() }
-                        "artist" -> pageFiltered.sortedBy { it.artist.lowercase() }
-                        "date" -> pageFiltered.sortedByDescending { it.added }
-                        "size" -> pageFiltered.sortedByDescending { it.size }
-                        "duration" -> pageFiltered.sortedByDescending { it.duration }
-                        "popular" -> pageFiltered.sortedByDescending { sortCounts[it.id] ?: 0 }
-                        else -> if (manualRanks.isEmpty()) pageFiltered else pageFiltered.sortedBy { manualRanks[it.id] ?: Int.MAX_VALUE }
-                    } }
+                    val cardAlpha = if (cardTransparencyEnabled) gridCardAlpha else 1f
                     Box(Modifier.fillMaxSize().clipToBounds().background(if (isSharedBackground) Color.Transparent else th.bg)) {
                         if (bg.isNotBlank()) {
                             val model = remember(bg) { Uri.parse(bg) }
@@ -1044,174 +1021,22 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
-                        "settings" -> {
-                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-                            Text(tr("الإعدادات", "Settings"), color = primaryText, fontWeight = FontWeight.Bold, fontSize = 26.sp, modifier = Modifier.padding(bottom = 12.dp))
-                            SettingsCategoryCard(tr("المظهر واللغة", "Appearance & language"), tr("اختيار اللغة ولون التطبيق والثيم", "Choose language, app color and theme"), Icons.Rounded.Palette, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { settingsSection = "appearance" }
-                            SettingsCategoryCard(tr("عرض المكتبة", "Library display"), tr("قائمة أو شبكة، وشكل الأغلفة", "List or grid, and artwork shape"), Icons.Rounded.GridView, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { settingsSection = "library" }
-                            SettingsCategoryCard(tr("الخلفيات والمؤثرات", "Backgrounds & effects"), tr("خلفية لكل تبويب أو خلفية مشتركة أو بانورامية", "Per-tab, shared or panoramic backgrounds"), Icons.Rounded.Wallpaper, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { settingsSection = "backgrounds" }
-                            SettingsCategoryCard(tr("الصوت والتشغيل", "Audio & playback"), tr("الموازن الصوتي والتكرار والتشغيل العشوائي", "Equalizer, repeat and shuffle"), Icons.Rounded.Equalizer, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { settingsSection = "playback" }
-                            SettingsCategoryCard(tr("مكتبة الصوت", "Audio library"), tr("تحديث وفحص ملفات الصوت في الهاتف", "Refresh and scan audio files on your phone"), Icons.Rounded.LibraryMusic, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { refresh() }
-                            }
-                        }
-                        "lists" -> {
-                            Column(Modifier.fillMaxSize()) {
-                                GlowingSectionTitle(tr("قوائم التشغيل", "Playlists"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), selectedAppFontFamily, animateHeader)
-                                if (lists.isEmpty()) {
-                                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                            Icon(Icons.Rounded.QueueMusic, null, tint = th.accent, modifier = Modifier.size(76.dp))
-                                            Text(tr("لا توجد قوائم تشغيل بعد", "No playlists yet"), color = primaryText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                            Text(tr("أنشئ قائمتك الأولى أو استورد قائمة M3U", "Create your first playlist or import an M3U file"), color = secondaryText, fontSize = 13.sp)
-                                            Button(onClick = { dialog = "new" }, modifier = Modifier.fillMaxWidth(0.82f).height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = th.accent)) {
-                                                Icon(Icons.Rounded.Add, null)
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(tr("إنشاء قائمة تشغيل", "Create playlist"), fontSize = 16.sp)
-                                            }
-                                            OutlinedButton(onClick = { importFile.launch(arrayOf("text/*", "audio/x-mpegurl", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth(0.82f).height(54.dp), shape = RoundedCornerShape(16.dp)) {
-                                                Icon(Icons.Rounded.FileOpen, null)
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(tr("استيراد قائمة M3U", "Import M3U playlist"), fontSize = 16.sp)
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(tr("قوائم التشغيل المحفوظة", "Saved playlists"), color = primaryText, modifier = Modifier.weight(1f))
-                                        IconButton(onClick = { dialog = "new" }) { Icon(Icons.Rounded.Add, null, tint = th.accent) }
-                                        IconButton(onClick = { importFile.launch(arrayOf("text/*", "audio/x-mpegurl", "application/octet-stream")) }) { Icon(Icons.Rounded.FileOpen, null, tint = th.accent) }
-                                    }
-                                    if (libraryLayout == "grid") {
-                                        LazyVerticalGrid(
-                                            columns = GridCells.Fixed(3),
-                                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                                            contentPadding = PaddingValues(vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            gridItems(lists.keys.toList(), key = { it }) { name ->
-                                                Column(
-                                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                                        .background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; navigateTo("playlist") }
-                                                        .padding(12.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally
-                                                ) {
-                                                    val coverTracks = remember(lists, visibleTracks, name) {
-                                                        lists[name].orEmpty().asSequence().mapNotNull(visibleById::get).take(4).toList()
-                                                    }
-                                                    Box(
-                                                        Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
-                                                            .background(Brush.linearGradient(listOf(th.accent.copy(alpha = .28f), th.panel))),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        if (coverTracks.isEmpty()) {
-                                                            Icon(Icons.Rounded.QueueMusic, null, tint = th.accent, modifier = Modifier.size(42.dp))
-                                                        } else {
-                                                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                                    Art(coverTracks[0], Modifier.weight(1f).fillMaxHeight(), th)
-                                                                    if (coverTracks.size > 1) Art(coverTracks[1], Modifier.weight(1f).fillMaxHeight(), th)
-                                                                    else Spacer(Modifier.weight(1f).fillMaxHeight())
-                                                                }
-                                                                if (coverTracks.size > 2) {
-                                                                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                                        Art(coverTracks[2], Modifier.weight(1f).fillMaxHeight(), th)
-                                                                        if (coverTracks.size > 3) Art(coverTracks[3], Modifier.weight(1f).fillMaxHeight(), th)
-                                                                        else Spacer(Modifier.weight(1f).fillMaxHeight())
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    Text(name, color = primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                                                    Text(lists[name].orEmpty().size.toString() + " " + tr("ملف", "tracks"), color = secondaryText, fontSize = 12.sp)
-                                                    val playlistTracks = lists[name].orEmpty().mapNotNull { id -> tracks.firstOrNull { it.id == id } }
-                                                    PlaylistPlaybackButtons(playlistTracks, playPlaylist, th, ar)
-                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                                        IconButton(onClick = { activeList = name; exportFile.launch(name + ".m3u") }) { Icon(Icons.Rounded.FileDownload, null, tint = th.accent) }
-                                                        IconButton(onClick = { pendingDeletePlaylist = name }) { Icon(Icons.Rounded.Delete, null, tint = Color(0xFFFF8888)) }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp, horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                            items(lists.keys.toList(), key = { it }) { name ->
-                                                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; navigateTo("playlist") }.padding(horizontal = 14.dp, vertical = 13.dp)) {
-                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                    val cover = lists[name].orEmpty().firstNotNullOfOrNull(visibleById::get)
-                                                    if (cover != null) Art(cover, Modifier.size(48.dp), th) else Icon(Icons.Rounded.QueueMusic, null, tint = th.accent)
-                                                    Text(name, color = primaryText, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
-                                                    Text(lists[name].orEmpty().size.toString(), color = secondaryText)
-                                                    IconButton(onClick = { activeList = name; exportFile.launch(name + ".m3u") }) { Icon(Icons.Rounded.FileDownload, null, tint = th.accent) }
-                                                    IconButton(onClick = { pendingDeletePlaylist = name }) { Icon(Icons.Rounded.Delete, null, tint = Color(0xFFFF8888)) }
-                                                }
-                                                PlaylistPlaybackButtons(lists[name].orEmpty().mapNotNull { id -> tracks.firstOrNull { it.id == id } }, playPlaylist, th, ar)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        "home" -> {
-                            val recent = recentTracks
-                            val popular = popularTracks
-                            val favorites = remember(visibleTracks, favoriteIds) { visibleTracks.filter { it.id in favoriteIds } }
-                            val recentlyPlayed = remember(visibleTracks, recentlyPlayedIds) { recentlyPlayedIds.asSequence().mapNotNull(visibleById::get).take(10).toList() }
-                            val smartMix = remember(visibleTracks, playCounts) {
-                                visibleTracks.filter { !it.quran }
-                                    .sortedWith(compareByDescending<Track> { playCounts[it.id] ?: 0 }.thenByDescending { it.added })
-                                    .take(20)
-                            }
-                            val last = visibleById[prefs.getLong("last_track_id", -1L)]
-                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                                MiraHomeTitle(brandEffect, th, animateHeader)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("الموسيقى", "Music"), musicTracks.size.toString(), Icons.Rounded.MusicNote, musicTracks.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { navigateTo("music") }
-                                    HomeDashboardTile(tr("القرآن", "Quran"), quranTracks.size.toString(), Icons.Rounded.MenuBook, quranTracks.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { navigateTo("quran") }
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { navigateTo("most") }
-                                    HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { navigateTo("recent") }
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("المفضلة", "Favorites"), favorites.size.toString(), Icons.Rounded.Favorite, favorites.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) {
-                                        favoritesOnly = true
-                                        navigateTo("music")
-                                    }
-                                    HomeDashboardTile(tr("مزيجك الذكي", "Smart mix"), smartMix.size.toString(), Icons.Rounded.AutoAwesome, smartMix.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) {
-                                        if (smartMix.isNotEmpty()) play(smartMix.first(), smartMix)
-                                        else Toast.makeText(ctx, tr("أضف ملفات موسيقية أولاً", "Add music files first"), Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)), shape = RoundedCornerShape(18.dp)) {
-                                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        if (last != null) Art(last, Modifier.size(54.dp), th) else Icon(Icons.Rounded.History, null, tint = th.accent, modifier = Modifier.size(48.dp))
-                                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                                            Text(tr("آخر ملف تم تشغيله", "Last played"), color = th.accent, fontSize = 11.sp)
-                                            Text(last?.title ?: tr("لم يتم تشغيل ملف بعد", "Nothing played yet"), color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                                            CurrentPositionLabel(currentPositionMs, last?.id == current?.id, prefs.getLong("last_position_ms", 0L), secondaryText)
-                                        }
-                                        IconButton(onClick = previous) { Icon(Icons.Rounded.SkipPrevious, null, tint = th.accent) }
-                                        IconButton(onClick = { if (last != null && current?.id != last.id) resumeLast() else toggle() }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = th.accent) }
-                                        IconButton(onClick = next) { Icon(Icons.Rounded.SkipNext, null, tint = th.accent) }
-                                    }
-                                }
-                            Text(tr("الأكثر تشغيلًا", "Most played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                            HomeTrackStrip(popular, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, gridCardColor)
-                            Text(tr("المضاف حديثاً", "Recently added"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                            HomeTrackStrip(recent, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, gridCardColor)
-                            if (recentlyPlayed.isNotEmpty()) {
-                                Text(tr("استمع إليها مجدداً", "Recently played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                                HomeTrackStrip(recentlyPlayed, current, th, if (cardTransparencyEnabled) gridCardAlpha else 1f, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, gridCardColor)
-                            }
-                            }
-                        }
+                        "settings" -> SettingsTab(th, ar, cardAlpha, gridCardColor, { settingsSection = it }, refresh)
+                        "lists" -> ListsTab(
+                            lists, rawById, visibleById, libraryLayout, th, ar, cardAlpha, gridCardColor,
+                            selectedAppFontFamily, animateHeader, playPlaylist,
+                            { dialog = "new" }, { importFile.launch(arrayOf("text/*", "audio/x-mpegurl", "application/octet-stream")) },
+                            { name -> activeList = name; navigateTo("playlist") },
+                            { name -> activeList = name; exportFile.launch("$name.m3u") },
+                            { pendingDeletePlaylist = it }
+                        )
+                        "home" -> HomeTab(
+                            recentTracks, popularTracks, visibleTracks, visibleById, musicTracks, quranTracks,
+                            favoriteIds, recentlyPlayedIds, playCounts, visibleById[prefs.getLong("last_track_id", -1L)],
+                            current, prefs.getLong("last_position_ms", 0L), currentPositionMs, playing, brandEffect,
+                            animateHeader, th, ar, cardAlpha, gridCardColor, ::navigateTo,
+                            { favoritesOnly = true; navigateTo("music") }, { selected = it }, play, previous, next, resumeLast, toggle
+                        )
                         "most" -> {
                             val rows = popularTracks
                             Column(Modifier.fillMaxSize()) {
@@ -1227,196 +1052,71 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             }
                         }
                         else -> {
-                                val collapsibleLibraryHeader = activeTab == "music" || activeTab == "quran" || activeTab == "playlist"
-                                var libraryHeaderHeightPx by remember(activeTab) { mutableIntStateOf(0) }
-                                var libraryHeaderCollapsePx by remember(activeTab) { mutableFloatStateOf(0f) }
-                                val libraryHeaderScroll = remember(activeTab, libraryHeaderHeightPx) {
-                                    object : NestedScrollConnection {
-                                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                                            if (!collapsibleLibraryHeader || libraryHeaderHeightPx <= 0) return Offset.Zero
-                                            val old = libraryHeaderCollapsePx
-                                            val next = (old - available.y).coerceIn(0f, libraryHeaderHeightPx.toFloat())
-                                            libraryHeaderCollapsePx = next
-                                            return Offset(0f, old - next)
-                                        }
-                                    }
+                            val activeFolderCounts = if (activeTab == "quran") quranFolders else musicFolders
+                            val pageBase = when (activeTab) {
+                                "quran" -> quranAvailable
+                                "music" -> musicAvailable
+                                "playlist" -> remember(lists, activeList, visibleById) { lists[activeList].orEmpty().mapNotNull(visibleById::get) }
+                                else -> emptyList()
+                            }
+                            val pageFiltered = remember(pageBase, search, favoritesOnly, favoriteIds, quranReciter, activeTab, selectedFolder) {
+                                if (search.isBlank() && !favoritesOnly && (activeTab != "quran" || quranReciter.isBlank()) && selectedFolder.isBlank()) pageBase
+                                else pageBase.filter {
+                                    (it.title.contains(search, true) || it.artist.contains(search, true)) && (!favoritesOnly || it.id in favoriteIds) &&
+                                        (activeTab != "quran" || quranReciter.isBlank() || it.artist == quranReciter) &&
+                                        (selectedFolder.isBlank() || libraryFolder(it) == selectedFolder)
                                 }
-                                Column(Modifier.fillMaxSize().nestedScroll(libraryHeaderScroll)) {
-                                    Box(
-                                        Modifier.fillMaxWidth()
-                                            .height(with(LocalDensity.current) { (libraryHeaderHeightPx - libraryHeaderCollapsePx).coerceAtLeast(0f).toDp() })
-                                            .clipToBounds()
-                                    ) {
-                                        Column(
-                                            Modifier.fillMaxWidth()
-                                                .wrapContentHeight(unbounded = true)
-                                                .onSizeChanged { size ->
-                                                    libraryHeaderHeightPx = size.height
-                                                    if (libraryHeaderCollapsePx > size.height) libraryHeaderCollapsePx = size.height.toFloat()
-                                                }
-                                                .offset { IntOffset(0, -libraryHeaderCollapsePx.roundToInt()) }
-                                        ) {
-                                if (activeTab == "music" || activeTab == "quran") {
-                                    val sectionTitle = if (activeTab == "quran") tr("القرآن الكريم", "The Holy Quran") else tr("الملفات الموسيقية", "Music Library")
-                                    GlowingSectionTitle(sectionTitle, th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), selectedAppFontFamily, animateHeader)
-                                    if (activeTab == "quran") {
-                                        // Reciter and folder actions are grouped below the search field.
+                            }
+                            val sortCounts = if (sort == "popular") playCounts else emptyMap()
+                            val pageShown = remember(pageFiltered, sort, manualRanks, sortCounts) { when (sort) {
+                                "name" -> pageFiltered.sortedBy { it.title.lowercase() }
+                                "artist" -> pageFiltered.sortedBy { it.artist.lowercase() }
+                                "date" -> pageFiltered.sortedByDescending { it.added }
+                                "size" -> pageFiltered.sortedByDescending { it.size }
+                                "duration" -> pageFiltered.sortedByDescending { it.duration }
+                                "popular" -> pageFiltered.sortedByDescending { sortCounts[it.id] ?: 0 }
+                                else -> if (manualRanks.isEmpty()) pageFiltered else pageFiltered.sortedBy { manualRanks[it.id] ?: Int.MAX_VALUE }
+                            } }
+                            val pane = LibraryPane(activeTab, search, pageShown, current, selectedTrackIds, selectionMode, favoritesOnly,
+                                tracks.isEmpty(), libraryMessage, lists.isNotEmpty(), activeList,
+                                if (activeTab == "playlist") remember(lists, activeList, rawById) { lists[activeList].orEmpty().mapNotNull(rawById::get) } else emptyList(),
+                                libraryLayout, artworkShape, gridCardColor, cardAlpha, th, ar, selectedAppFontFamily, animateHeader)
+                            val actions = LibraryActions(
+                                search = { search = it }, sort = { sort = it }, select = { selectedTrackIds = it },
+                                toggleFavorites = { favoritesOnly = !favoritesOnly }, play = { play(it, pageBase) }, menu = { selected = it },
+                                move = { a, b ->
+                                    val ids = pageShown.map { it.id }.toMutableList()
+                                    if (a in ids.indices && b in ids.indices) {
+                                        val v = ids.removeAt(a); ids.add(b, v); manual = ids
+                                        prefs.edit().putString("manual_order", JSONArray(ids).toString()).apply(); sort = "manual"
                                     }
-                                }
-                                if (activeTab == "playlist") {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(activeList, color = primaryText, modifier = Modifier.weight(1f))
-                                        IconButton(onClick = { addTracksToList = emptySet(); addTrackSearch = ""; dialog = "add_tracks_to_list" }) { Icon(Icons.Rounded.Add, null, tint = th.accent) }
-                                        IconButton(onClick = { exportFile.launch(activeList + ".m3u") }) { Icon(Icons.Rounded.FileDownload, null, tint = th.accent) }
-                                    }
-                                }
-                                if (activeTab == "playlist") {
-                                    PlaylistPlaybackButtons(lists[activeList].orEmpty().mapNotNull { id -> tracks.firstOrNull { it.id == id } }, playPlaylist, th, ar)
-                                }
-                                var sortMenu by remember { mutableStateOf(false) }
-                                Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    OutlinedTextField(
-                                        value = search, onValueChange = { search = it },
-                                        modifier = Modifier.weight(1f).height(50.dp),
-                                        placeholder = { Text(tr("بحث", "Search"), fontSize = 12.sp, maxLines = 1) },
-                                        leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(18.dp)) },
-                                        singleLine = true,
-                                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = th.primaryText),
-                                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.primaryText, unfocusedTextColor = th.primaryText, focusedBorderColor = th.accent, unfocusedBorderColor = th.secondaryText.copy(alpha = .55f), cursorColor = th.accent)
-                                    )
-                                    Box {
-                                        IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Sort, tr("ترتيب الملفات", "Sort files"), tint = th.accent) }
-                                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                            listOf("manual" to tr("يدوي", "Manual"), "name" to tr("الاسم", "Name"), "artist" to tr("الفنان", "Artist"), "date" to tr("الأحدث", "Newest"), "size" to tr("الحجم", "File size"), "duration" to tr("المدة", "Duration"), "popular" to tr("الأكثر تشغيلاً", "Most played")).forEach { (v, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { sort = v; sortMenu = false }) }
-                                        }
-                                    }
-                                    if (selectionMode) {
-                                        TextButton(onClick = { selectedTrackIds = if (selectedTrackIds.size == pageShown.size) emptySet() else pageShown.map { it.id }.toSet() }, contentPadding = PaddingValues(horizontal = 5.dp)) {
-                                            Text(if (selectedTrackIds.size == pageShown.size) tr("إلغاء الكل", "Clear all") else tr("تحديد الكل", "Select all"), color = th.accent, fontSize = 11.sp, maxLines = 1)
-                                        }
-                                    } else {
-                                        Spacer(Modifier.width(4.dp))
-                                    }
-                                }
-                                if (activeTab == "quran") {
-                                    val reciters = remember(pageBase) { pageBase.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
-                                    var reciterMenuExpanded by remember { mutableStateOf(false) }
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (reciters.size > 1) Box(Modifier.weight(1f)) {
-                                            OutlinedButton(onClick = { reciterMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp)) {
-                                                Icon(Icons.Rounded.Person, null, tint = th.accent)
-                                                Text(if (quranReciter.isBlank()) tr("كل القراء", "All reciters") else quranReciter, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Icon(Icons.Rounded.ArrowDropDown, null, tint = th.accent)
-                                            }
-                                            DropdownMenu(expanded = reciterMenuExpanded, onDismissRequest = { reciterMenuExpanded = false }) {
-                                                DropdownMenuItem(text = { Text(tr("كل القراء", "All reciters")) }, onClick = { quranReciter = ""; reciterMenuExpanded = false })
-                                                reciters.forEach { reciter -> DropdownMenuItem(text = { Text(reciter) }, onClick = { quranReciter = reciter; reciterMenuExpanded = false }) }
-                                            }
-                                        } else Spacer(Modifier.weight(1f))
-                                        var folderMenuExpanded by remember { mutableStateOf(false) }
-                                        Box(Modifier.weight(1f)) {
-                                            OutlinedButton(onClick = { folderMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp)) {
-                                                Icon(Icons.Rounded.FolderOpen, null, tint = th.accent)
-                                                Text(if (selectedFolder.isBlank()) tr("كل المجلدات", "All folders") else selectedFolder.substringAfterLast("/"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
-                                                DropdownMenuItem(text = { Text(tr("كل المجلدات", "All folders")) }, onClick = { selectedFolder = ""; folderMenuExpanded = false })
-                                                activeFolderCounts.forEach { (folder, count) -> DropdownMenuItem(text = { Text(folder.substringAfterLast("/") + " ($count)") }, onClick = { selectedFolder = folder; folderMenuExpanded = false }) }
-                                            }
-                                        }
-                                        IconButton(onClick = { folderDialogTab = "quran"; showFoldersDialog = true }) { Icon(Icons.Rounded.FolderSpecial, tr("إدارة المجلدات", "Manage folders"), tint = th.accent) }
-                                    }
-                                    val lastQuran = visibleById[prefs.getLong("last_quran_track_id", -1L)]
-                                    if (lastQuran != null) {
-                                        Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 5.dp).clip(RoundedCornerShape(15.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { play(lastQuran, pageBase) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Art(lastQuran, Modifier.size(46.dp), th)
-                                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                                                Text(tr("متابعة الاستماع", "Continue listening"), color = th.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                                Text(lastQuran.title, color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                                                Text(lastQuran.artist, color = secondaryText, maxLines = 1, fontSize = 10.sp)
-                                            }
-                                            Icon(Icons.Rounded.PlayCircleFilled, null, tint = th.accent, modifier = Modifier.size(30.dp))
-                                        }
-                                    }
-                                }
-                                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(pageShown.size.toString() + " " + tr("ملف", "files"), color = secondaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                                    if (activeTab == "music") {
-                                        var folderMenuExpanded by remember { mutableStateOf(false) }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box {
-                                                TextButton(onClick = { folderMenuExpanded = true }) { Icon(Icons.Rounded.FolderOpen, null, tint = th.accent); Text(if (selectedFolder.isBlank()) tr("كل المجلدات", "All folders") else selectedFolder.substringAfterLast("/"), maxLines = 1) }
-                                                DropdownMenu(expanded = folderMenuExpanded, onDismissRequest = { folderMenuExpanded = false }) {
-                                                    DropdownMenuItem(text = { Text(tr("كل المجلدات", "All folders")) }, onClick = { selectedFolder = ""; folderMenuExpanded = false })
-                                                    activeFolderCounts.forEach { (folder, count) -> DropdownMenuItem(text = { Text(folder.substringAfterLast("/") + " ($count)") }, onClick = { selectedFolder = folder; folderMenuExpanded = false }) }
-                                                }
-                                            }
-                                            IconButton(onClick = { folderDialogTab = if (activeTab == "quran") "quran" else "music"; showFoldersDialog = true }) { Icon(Icons.Rounded.FolderSpecial, tr("إدارة المجلدات", "Manage folders"), tint = th.accent) }
-                                        }
-                                    }
-                                    FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly },
-                                        label = { Text(tr("المفضلة", "Favorites"), fontSize = 11.sp) },
-                                        leadingIcon = { Icon(Icons.Rounded.Favorite, null, modifier = Modifier.size(14.dp)) },
-                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = th.accent.copy(alpha = .2f), selectedLabelColor = th.accent, selectedLeadingIconColor = th.accent))
-                                }
-                                if (tracks.isEmpty() || libraryMessage.isNotBlank()) {
-                                    Text(libraryMessage, color = if (tracks.isEmpty()) th.second else Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
-                                }
-                                if (selectionMode) {
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(selectedTrackIds.size.toString() + " " + tr("محدد", "selected"), color = secondaryText, modifier = Modifier.weight(1f))
-                                        TextButton(enabled = selectedTrackIds.isNotEmpty() && lists.isNotEmpty(), onClick = { dialog = "bulk_add" }) { Text(tr("إضافة لقائمة", "Add to list"), fontSize = 11.sp) }
-                                        TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = { newName = ""; dialog = "new_from_selection" }) { Text(tr("إنشاء قائمة", "Create list"), fontSize = 11.sp) }
-                                        TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = {
-                                            val updated = categoryOverrides + selectedTrackIds.associateWith { true }
-                                            categoryOverrides = updated
-                                            val json = JSONObject(); updated.forEach { (id, isQuran) -> json.put(id.toString(), isQuran) }
-                                            prefs.edit().putString("category_overrides", json.toString()).apply()
-                                            selectedTrackIds = emptySet(); selectionMode = false
-                                            Toast.makeText(ctx, tr("تم تغيير تصنيف الملفات إلى القرآن", "Selected tracks moved to Quran"), Toast.LENGTH_SHORT).show()
-                                        }) { Text(tr("إلى القرآن", "To Quran"), fontSize = 11.sp) }
-                                        TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = {
-                                            val updated = categoryOverrides + selectedTrackIds.associateWith { false }
-                                            categoryOverrides = updated
-                                            val json = JSONObject(); updated.forEach { (id, isQuran) -> json.put(id.toString(), isQuran) }
-                                            prefs.edit().putString("category_overrides", json.toString()).apply()
-                                            selectedTrackIds = emptySet(); selectionMode = false
-                                            Toast.makeText(ctx, tr("تم تغيير تصنيف الملفات إلى الموسيقى", "Selected tracks moved to Music"), Toast.LENGTH_SHORT).show()
-                                        }) { Text(tr("إلى الموسيقى", "To Music"), fontSize = 11.sp) }
-                                        TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = {
-                                            favoriteIds = favoriteIds + selectedTrackIds
-                                            prefs.edit().putString("favorite_ids", JSONArray(favoriteIds.toList()).toString()).apply()
-                                            selectedTrackIds = emptySet(); selectionMode = false
-                                            Toast.makeText(ctx, tr("أضيفت الملفات إلى المفضلة", "Tracks added to favorites"), Toast.LENGTH_SHORT).show()
-                                        }) { Text(tr("للمفضلة", "Favorite"), fontSize = 11.sp) }
-                                        TextButton(enabled = selectedTrackIds.isNotEmpty(), onClick = {
-                                            if (activeTab == "playlist") {
-                                                lists = lists + (activeList to lists[activeList].orEmpty().filterNot { it in selectedTrackIds })
-                                                putLists(ctx, lists); selectedTrackIds = emptySet(); selectionMode = false
-                                                Toast.makeText(ctx, tr("أزيلت الملفات من القائمة فقط", "Tracks removed from playlist only"), Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                deleteTargets = pageShown.filter { it.id in selectedTrackIds }; dialog = "delete_tracks"
-                                            }
-                                        }) { Text(if (activeTab == "playlist") tr("إزالة", "Remove") else tr("حذف", "Delete"), color = Color(0xFFFF7777), fontSize = 11.sp) }
-                                        TextButton(onClick = { selectionMode = false; selectedTrackIds = emptySet() }) { Text(tr("إلغاء", "Cancel")) }
-                                    }
-                                }
-                                        }
-                                    }
-                                TrackLibraryView(
-                                    rows = pageShown, current = current, th = th, play = { play(it, pageBase) }, menu = { selected = it },
-                                    move = { a, b ->
-                                        val ids = pageShown.map { it.id }.toMutableList()
-                                        if (a in ids.indices && b in ids.indices) {
-                                            val v = ids.removeAt(a); ids.add(b, v); manual = ids
-                                            prefs.edit().putString("manual_order", JSONArray(ids).toString()).apply(); sort = "manual"
-                                        }
-                                    },
-                                    layout = libraryLayout, artShape = if (activeTab == "playlist") "square" else artworkShape, selectedIds = selectedTrackIds,
-                                    cardColor = gridCardColor, cardAlpha = if (cardTransparencyEnabled) gridCardAlpha else 1f,
-                                    onToggleSelect = if (selectionMode) ({ t -> selectedTrackIds = if (t.id in selectedTrackIds) selectedTrackIds - t.id else selectedTrackIds + t.id }) else null,
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
-                                )
+                                }, playPlaylist = playPlaylist, addTracks = { addTracksToList = emptySet(); addTrackSearch = ""; dialog = "add_tracks_to_list" },
+                                exportList = { exportFile.launch(activeList + ".m3u") }, bulkAdd = { dialog = "bulk_add" },
+                                bulkNew = { newName = ""; dialog = "new_from_selection" },
+                                reclassify = { quran ->
+                                    val updated = categoryOverrides + selectedTrackIds.associateWith { quran }
+                                    categoryOverrides = updated
+                                    val json = JSONObject(); updated.forEach { (id, isQuran) -> json.put(id.toString(), isQuran) }
+                                    prefs.edit().putString("category_overrides", json.toString()).apply()
+                                    selectedTrackIds = emptySet(); selectionMode = false
+                                    Toast.makeText(ctx, if (quran) tr("تم تغيير تصنيف الملفات إلى القرآن", "Selected tracks moved to Quran") else tr("تم تغيير تصنيف الملفات إلى الموسيقى", "Selected tracks moved to Music"), Toast.LENGTH_SHORT).show()
+                                }, bulkFavorite = {
+                                    favoriteIds = favoriteIds + selectedTrackIds
+                                    prefs.edit().putString("favorite_ids", JSONArray(favoriteIds.toList()).toString()).apply()
+                                    selectedTrackIds = emptySet(); selectionMode = false
+                                    Toast.makeText(ctx, tr("أضيفت الملفات إلى المفضلة", "Tracks added to favorites"), Toast.LENGTH_SHORT).show()
+                                }, delete = {
+                                    if (activeTab == "playlist") {
+                                        lists = lists + (activeList to lists[activeList].orEmpty().filterNot { it in selectedTrackIds })
+                                        putLists(ctx, lists); selectedTrackIds = emptySet(); selectionMode = false
+                                        Toast.makeText(ctx, tr("أزيلت الملفات من القائمة فقط", "Tracks removed from playlist only"), Toast.LENGTH_SHORT).show()
+                                    } else { deleteTargets = pageShown.filter { it.id in selectedTrackIds }; dialog = "delete_tracks" }
+                                }, cancelSelection = { selectionMode = false; selectedTrackIds = emptySet() })
+                            when (activeTab) {
+                                "music" -> MusicTab(pane, actions, selectedFolder, activeFolderCounts, { selectedFolder = it }) { folderDialogTab = "music"; showFoldersDialog = true }
+                                "quran" -> QuranTab(pane, actions, pageBase, visibleById[prefs.getLong("last_quran_track_id", -1L)],
+                                    quranReciter, selectedFolder, activeFolderCounts, { quranReciter = it }, { selectedFolder = it }) { folderDialogTab = "quran"; showFoldersDialog = true }
+                                else -> LibraryTab(pane, actions)
                             }
                         }
                     }
@@ -1984,7 +1684,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
 }
 
 @Composable
-private fun CurrentPositionLabel(position: State<Long>, isCurrent: Boolean, savedPosition: Long, color: Color) {
+internal fun CurrentPositionLabel(position: State<Long>, isCurrent: Boolean, savedPosition: Long, color: Color) {
     Text(time(if (isCurrent) position.value else savedPosition), color = color, fontSize = 11.sp)
 }
 
@@ -2283,13 +1983,13 @@ private fun PlayerNeighborCard(track: Track?, th: AppTheme, selected: Boolean, o
 }
 
 @Composable
-private fun Art(t: Track, m: Modifier, th: AppTheme, circular: Boolean = false) {
+internal fun Art(t: Track, m: Modifier, th: AppTheme, circular: Boolean = false) {
     Box(m.clip(if (circular) CircleShape else RoundedCornerShape(13.dp)).background(th.panel), contentAlignment = Alignment.Center) {
         if (t.cover != null) { AsyncImage(model = t.cover, contentDescription = t.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))) } else DefaultCoverArtwork(t, Modifier.fillMaxSize(), th)
     }
 }
 @Composable
-private fun MiraHomeTitle(brandEffect: String, th: AppTheme, animate: Boolean) {
+internal fun MiraHomeTitle(brandEffect: String, th: AppTheme, animate: Boolean) {
     val brandGlow = if (animate && brandEffect != "off") {
         val t = rememberInfiniteTransition(label = "brandGlow")
         t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse), label = "brandGlowAlpha").value
@@ -2371,7 +2071,7 @@ private fun MiraBrandBackdrop(effect: String, th: AppTheme, glow: Float, modifie
 }
 
 @Composable
-private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, th: AppTheme, cardAlpha: Float = 1f, cardColor: Color = th.panel, onClick: () -> Unit) {
+internal fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, th: AppTheme, cardAlpha: Float = 1f, cardColor: Color = th.panel, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = cardColor.copy(alpha = cardAlpha)), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = th.accent, modifier = Modifier.size(28.dp))
@@ -2385,7 +2085,7 @@ private fun SettingsCategoryCard(title: String, subtitle: String, icon: androidx
 }
 
 @Composable
-private fun HomeDashboardTile(title: String, count: String, icon: androidx.compose.ui.graphics.vector.ImageVector, covers: List<Track>, modifier: Modifier, th: AppTheme, cardAlpha: Float = 1f, cardColor: Color = th.panel, click: () -> Unit) {
+internal fun HomeDashboardTile(title: String, count: String, icon: androidx.compose.ui.graphics.vector.ImageVector, covers: List<Track>, modifier: Modifier, th: AppTheme, cardAlpha: Float = 1f, cardColor: Color = th.panel, click: () -> Unit) {
     Card(modifier.height(112.dp).clickable { click() }, colors = CardDefaults.cardColors(containerColor = cardColor.copy(alpha = cardAlpha)), shape = RoundedCornerShape(18.dp)) {
         Box(Modifier.fillMaxSize().padding(12.dp)) {
             Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy((-18).dp)) {
@@ -2407,7 +2107,7 @@ private fun HomeDashboardTile(title: String, count: String, icon: androidx.compo
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun HomeTrackStrip(rows: List<Track>, current: Track?, th: AppTheme, cardAlpha: Float = 1f, play: (Track) -> Unit, menu: (Track) -> Unit, cardColor: Color = th.panel) {
+internal fun HomeTrackStrip(rows: List<Track>, current: Track?, th: AppTheme, cardAlpha: Float = 1f, play: (Track) -> Unit, menu: (Track) -> Unit, cardColor: Color = th.panel) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
         items(rows, key = { it.id }) { t ->
             Column(Modifier.width(112.dp).clip(RoundedCornerShape(13.dp)).background(if (current?.id == t.id) th.accent.copy(alpha = 0.22f) else cardColor.copy(alpha = cardAlpha)).combinedClickable(onClick = { play(t) }, onLongClick = { menu(t) }).padding(8.dp)) {
@@ -2583,7 +2283,7 @@ private fun sampleBackgroundColor(context: Context, uriString: String): Color? {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit, move: (Int, Int) -> Unit, layout: String, artShape: String, selectedIds: Set<Long>, onToggleSelect: ((Track) -> Unit)?, modifier: Modifier = Modifier, cardColor: Color = th.panel, cardAlpha: Float = 0.78f) {
+internal fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, play: (Track) -> Unit, menu: (Track) -> Unit, move: (Int, Int) -> Unit, layout: String, artShape: String, selectedIds: Set<Long>, onToggleSelect: ((Track) -> Unit)?, modifier: Modifier = Modifier, cardColor: Color = th.panel, cardAlpha: Float = 0.78f) {
     val circular = artShape == "circle"
     when (layout) {
         "grid" -> {
@@ -2794,7 +2494,7 @@ private fun NeumorphicPlayerButton(
 
 
 @Composable
-private fun PlaylistPlaybackButtons(queue: List<Track>, playPlaylist: (List<Track>, Boolean) -> Unit, th: AppTheme, ar: Boolean) {
+internal fun PlaylistPlaybackButtons(queue: List<Track>, playPlaylist: (List<Track>, Boolean) -> Unit, th: AppTheme, ar: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         IconButton(enabled = queue.isNotEmpty(), onClick = { playPlaylist(queue, false) }, modifier = Modifier.weight(1f)) {
             Icon(Icons.Rounded.PlayArrow, if (ar) "تشغيل القائمة" else "Play playlist", tint = th.accent.copy(alpha = if (queue.isNotEmpty()) 1f else .35f))
