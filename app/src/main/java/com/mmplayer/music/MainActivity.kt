@@ -834,7 +834,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     val isPanoramic = backgroundMode == "panoramic" || backgroundMode == "continuous"
     val sampledGlobal by produceState<Color?>(null, isSharedBackground, globalBackground, gridCardColorMode) {
         value = null
-        if (isSharedBackground && gridCardColorMode == "background") value = withContext(Dispatchers.IO) { sampleBackgroundColor(ctx, globalBackground) }
+        if (isSharedBackground && gridCardColorMode == "background") value = sampledBackgroundColor(ctx, globalBackground)
     }
     val darkMode = when (themeMode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
     val baseTheme = appThemes[themeNo]
@@ -1004,7 +1004,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     } }
                     val sampledPerTab by produceState<Color?>(null, bg, gridCardColorMode) {
                         value = null
-                        if (bg.isNotBlank() && gridCardColorMode == "background") value = withContext(Dispatchers.IO) { sampleBackgroundColor(ctx, bg) }
+                        if (bg.isNotBlank() && gridCardColorMode == "background") value = sampledBackgroundColor(ctx, bg)
                     }
                     val gridCardColor = when (gridCardColorMode) {
                         "theme" -> baseTh.panel
@@ -2254,32 +2254,6 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
 }
 
 
-private fun sampleBackgroundColor(context: Context, uriString: String): Color? {
-    return try {
-        val options = BitmapFactory.Options().apply { inSampleSize = 8 }
-        val bitmap = context.contentResolver.openInputStream(Uri.parse(uriString))?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-        try {
-            var red = 0.0; var green = 0.0; var blue = 0.0; var weightTotal = 0.0
-            val stepX = (bitmap.width / 24).coerceAtLeast(1)
-            val stepY = (bitmap.height / 24).coerceAtLeast(1)
-            for (y in 0 until bitmap.height step stepY) for (x in 0 until bitmap.width step stepX) {
-                val pixel = bitmap.getPixel(x, y)
-                val r = android.graphics.Color.red(pixel).toDouble()
-                val g = android.graphics.Color.green(pixel).toDouble()
-                val b = android.graphics.Color.blue(pixel).toDouble()
-                val maxChannel = maxOf(r, g, b); val minChannel = minOf(r, g, b)
-                val saturation = if (maxChannel <= 0.0) 0.0 else (maxChannel - minChannel) / maxChannel
-                val weight = 0.35 + saturation
-                red += r * weight; green += g * weight; blue += b * weight; weightTotal += weight
-            }
-            if (weightTotal <= 0.0) null else Color(android.graphics.Color.rgb(
-                (red / weightTotal).roundToInt().coerceIn(0, 255),
-                (green / weightTotal).roundToInt().coerceIn(0, 255),
-                (blue / weightTotal).roundToInt().coerceIn(0, 255)
-            ))
-        } finally { bitmap.recycle() }
-    } catch (_: Exception) { null }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

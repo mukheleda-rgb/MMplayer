@@ -44,6 +44,7 @@ internal fun ListsTab(
     val primaryText = th.primaryText
     val secondaryText = th.secondaryText
     fun tr(a: String, e: String) = if (ar) a else e
+val names = remember(lists) { lists.keys.toList() }
 Column(Modifier.fillMaxSize()) {
     GlowingSectionTitle(tr("قوائم التشغيل", "Playlists"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), selectedAppFontFamily, animateHeader)
     if (lists.isEmpty()) {
@@ -78,7 +79,7 @@ Column(Modifier.fillMaxSize()) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.Center
             ) {
-                gridItems(lists.keys.toList(), key = { it }) { name ->
+                gridItems(names, key = { it }) { name ->
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                             .background(gridCardColor.copy(alpha = cardAlpha)).clickable { onOpen(name) }
@@ -115,7 +116,7 @@ Column(Modifier.fillMaxSize()) {
                         Text(name, color = primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                         Text(lists[name].orEmpty().size.toString() + " " + tr("ملف", "tracks"), color = secondaryText, fontSize = 12.sp)
-                        val playlistTracks = lists[name].orEmpty().mapNotNull { id -> rawById[id] }
+                        val playlistTracks = remember(lists, rawById, name) { lists[name].orEmpty().mapNotNull(rawById::get) }
                         PlaylistPlaybackButtons(playlistTracks, playPlaylist, th, ar)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             IconButton(onClick = { onExport(name) }) { Icon(Icons.Rounded.FileDownload, null, tint = th.accent) }
@@ -126,17 +127,18 @@ Column(Modifier.fillMaxSize()) {
             }
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp, horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                items(lists.keys.toList(), key = { it }) { name ->
+                items(names, key = { it }) { name ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(gridCardColor.copy(alpha = cardAlpha)).clickable { onOpen(name) }.padding(horizontal = 14.dp, vertical = 13.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val cover = lists[name].orEmpty().firstNotNullOfOrNull(visibleById::get)
+                        val cover = remember(lists, visibleById, name) { lists[name].orEmpty().firstNotNullOfOrNull(visibleById::get) }
                         if (cover != null) Art(cover, Modifier.size(48.dp), th) else Icon(Icons.Rounded.QueueMusic, null, tint = th.accent)
                         Text(name, color = primaryText, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
                         Text(lists[name].orEmpty().size.toString(), color = secondaryText)
                         IconButton(onClick = { onExport(name) }) { Icon(Icons.Rounded.FileDownload, null, tint = th.accent) }
                         IconButton(onClick = { onDelete(name) }) { Icon(Icons.Rounded.Delete, null, tint = Color(0xFFFF8888)) }
                     }
-                    PlaylistPlaybackButtons(lists[name].orEmpty().mapNotNull { id -> rawById[id] }, playPlaylist, th, ar)
+                    val playlistTracks = remember(lists, rawById, name) { lists[name].orEmpty().mapNotNull(rawById::get) }
+                PlaylistPlaybackButtons(playlistTracks, playPlaylist, th, ar)
                     }
                 }
             }

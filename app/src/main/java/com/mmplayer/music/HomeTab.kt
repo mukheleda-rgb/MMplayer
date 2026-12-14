@@ -51,54 +51,68 @@ val recent = recentTracks
 val popular = popularTracks
 val favorites = remember(visibleTracks, favoriteIds) { visibleTracks.filter { it.id in favoriteIds } }
 val recentlyPlayed = remember(visibleTracks, recentlyPlayedIds) { recentlyPlayedIds.asSequence().mapNotNull(visibleById::get).take(10).toList() }
-val smartMix = remember(visibleTracks, playCounts) {
-    visibleTracks.filter { !it.quran }
+val smartMix = remember(musicTracks, playCounts) {
+    musicTracks
         .sortedWith(compareByDescending<Track> { playCounts[it.id] ?: 0 }.thenByDescending { it.added })
         .take(20)
 }
 
-Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-    MiraHomeTitle(brandEffect, th, animateHeader)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HomeDashboardTile(tr("الموسيقى", "Music"), musicTracks.size.toString(), Icons.Rounded.MusicNote, musicTracks.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("music") }
-        HomeDashboardTile(tr("القرآن", "Quran"), quranTracks.size.toString(), Icons.Rounded.MenuBook, quranTracks.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("quran") }
-    }
-    Spacer(Modifier.height(10.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("most") }
-        HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("recent") }
-    }
-    Spacer(Modifier.height(10.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HomeDashboardTile(tr("المفضلة", "Favorites"), favorites.size.toString(), Icons.Rounded.Favorite, favorites.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) {
-            onFavorites()
+    LazyColumn(Modifier.fillMaxWidth()) {
+        item(key = "title") { MiraHomeTitle(brandEffect, th, animateHeader) }
+        item(key = "libraries") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeDashboardTile(tr("الموسيقى", "Music"), musicTracks.size.toString(), Icons.Rounded.MusicNote, musicTracks.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("music") }
+                    HomeDashboardTile(tr("القرآن", "Quran"), quranTracks.size.toString(), Icons.Rounded.MenuBook, quranTracks.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("quran") }
+                }
         }
-        HomeDashboardTile(tr("مزيجك الذكي", "Smart mix"), smartMix.size.toString(), Icons.Rounded.AutoAwesome, smartMix.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) {
-            if (smartMix.isNotEmpty()) play(smartMix.first(), smartMix)
-            else Toast.makeText(ctx, tr("أضف ملفات موسيقية أولاً", "Add music files first"), Toast.LENGTH_SHORT).show()
+        item(key = "discover") {
+            Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("most") }
+                    HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("recent") }
+                }
+        }
+        item(key = "favorites") {
+            Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeDashboardTile(tr("المفضلة", "Favorites"), favorites.size.toString(), Icons.Rounded.Favorite, favorites.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) {
+                        onFavorites()
+                    }
+                    HomeDashboardTile(tr("مزيجك الذكي", "Smart mix"), smartMix.size.toString(), Icons.Rounded.AutoAwesome, smartMix.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) {
+                        if (smartMix.isNotEmpty()) play(smartMix.first(), smartMix)
+                        else Toast.makeText(ctx, tr("أضف ملفات موسيقية أولاً", "Add music files first"), Toast.LENGTH_SHORT).show()
+                    }
+                }
+        }
+        item(key = "resume") {
+            Spacer(Modifier.height(10.dp))
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = gridCardColor.copy(alpha = cardAlpha)), shape = RoundedCornerShape(18.dp)) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (last != null) Art(last, Modifier.size(54.dp), th) else Icon(Icons.Rounded.History, null, tint = th.accent, modifier = Modifier.size(48.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            Text(tr("آخر ملف تم تشغيله", "Last played"), color = th.accent, fontSize = 11.sp)
+                            Text(last?.title ?: tr("لم يتم تشغيل ملف بعد", "Nothing played yet"), color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
+                            CurrentPositionLabel(currentPositionMs, last?.id == current?.id, savedPosition, secondaryText)
+                        }
+                        IconButton(onClick = previous) { Icon(Icons.Rounded.SkipPrevious, null, tint = th.accent) }
+                        IconButton(onClick = { if (last != null && current?.id != last.id) resumeLast() else toggle() }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = th.accent) }
+                        IconButton(onClick = next) { Icon(Icons.Rounded.SkipNext, null, tint = th.accent) }
+                    }
+                }
+        }
+        item(key = "popular") {
+            Text(tr("الأكثر تشغيلًا", "Most played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+            HomeTrackStrip(popular, current, th, cardAlpha, { play(it, if (it.quran) quranTracks else musicTracks) }, { onTrackMenu(it) }, gridCardColor)
+        }
+        item(key = "recent") {
+            Text(tr("المضاف حديثاً", "Recently added"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+            HomeTrackStrip(recent, current, th, cardAlpha, { play(it, if (it.quran) quranTracks else musicTracks) }, { onTrackMenu(it) }, gridCardColor)
+        }
+        if (recentlyPlayed.isNotEmpty()) {
+        item(key = "played") {
+            Text(tr("استمع إليها مجدداً", "Recently played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                HomeTrackStrip(recentlyPlayed, current, th, cardAlpha, { play(it, if (it.quran) quranTracks else musicTracks) }, { onTrackMenu(it) }, gridCardColor)
+        }
         }
     }
-    Spacer(Modifier.height(10.dp))
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = gridCardColor.copy(alpha = cardAlpha)), shape = RoundedCornerShape(18.dp)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (last != null) Art(last, Modifier.size(54.dp), th) else Icon(Icons.Rounded.History, null, tint = th.accent, modifier = Modifier.size(48.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                Text(tr("آخر ملف تم تشغيله", "Last played"), color = th.accent, fontSize = 11.sp)
-                Text(last?.title ?: tr("لم يتم تشغيل ملف بعد", "Nothing played yet"), color = primaryText, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                CurrentPositionLabel(currentPositionMs, last?.id == current?.id, savedPosition, secondaryText)
-            }
-            IconButton(onClick = previous) { Icon(Icons.Rounded.SkipPrevious, null, tint = th.accent) }
-            IconButton(onClick = { if (last != null && current?.id != last.id) resumeLast() else toggle() }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = th.accent) }
-            IconButton(onClick = next) { Icon(Icons.Rounded.SkipNext, null, tint = th.accent) }
-        }
-    }
-Text(tr("الأكثر تشغيلًا", "Most played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-HomeTrackStrip(popular, current, th, cardAlpha, { play(it, if (it.quran) quranTracks else musicTracks) }, { onTrackMenu(it) }, gridCardColor)
-Text(tr("المضاف حديثاً", "Recently added"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-HomeTrackStrip(recent, current, th, cardAlpha, { play(it, if (it.quran) quranTracks else musicTracks) }, { onTrackMenu(it) }, gridCardColor)
-if (recentlyPlayed.isNotEmpty()) {
-    Text(tr("استمع إليها مجدداً", "Recently played"), color = primaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-    HomeTrackStrip(recentlyPlayed, current, th, cardAlpha, { play(it, if (it.quran) quranTracks else musicTracks) }, { onTrackMenu(it) }, gridCardColor)
-}
-}
 }
