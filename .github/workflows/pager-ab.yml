@@ -26,15 +26,17 @@ jobs:
           sed -i 's/beyondViewportPageCount = 0/beyondViewportPageCount = 1/' "$src"
           gradle :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk /tmp/pager-1.apk
+      - name: Configure official Android command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools emulator system-images;android-35;default;x86_64"
       - name: Start Android 35 emulator
         run: |
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd --force -n pagerTest -k "system-images;android-35;google_apis;x86_64"
-          nohup emulator -avd pagerTest -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 >/tmp/emulator.log 2>&1 &
-          timeout 180 adb wait-for-device
+          echo no | avdmanager create avd --force -n pagerTest -k "system-images;android-35;default;x86_64"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd pagerTest -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072 >/tmp/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device || { cat /tmp/emulator.log; exit 1; }
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
           adb shell wm size 1080x1920
