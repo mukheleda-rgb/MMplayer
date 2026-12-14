@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,6 +75,7 @@ class VideoActivity : ComponentActivity() {
     @Composable private fun Workspace(p:ExoPlayer,ar:Boolean,initial:Uri?,autoEdit:Boolean) {
         fun tr(a:String,e:String)=if(ar)a else e
         val scope=rememberCoroutineScope()
+        val libraryState=rememberSaveableStateHolder()
         var source by remember{mutableStateOf(initial)}
         var library by remember{mutableStateOf(initial==null&&!autoEdit)}
         var editing by remember{mutableStateOf(autoEdit)}
@@ -110,13 +112,16 @@ class VideoActivity : ComponentActivity() {
         val sourceAudio=remember(source){runCatching{source?.let{contentResolver.getType(it)}?.startsWith("audio/")==true}.getOrDefault(false)} ||
             (tracks.containsType(C.TRACK_TYPE_AUDIO)&&!tracks.containsType(C.TRACK_TYPE_VIDEO))
         fun showHud(s:String){hud=s;hudKey++}
-        fun load(uri:Uri){
-            p.pause();p.stop();p.clearMediaItems();source=uri
-            append=emptyList();start=0f;end=1f;duration=0L;position=0L
-            previewEnd=-1L;error="";status="";library=false;tracks=Tracks.EMPTY
+        fun setSource(uri:Uri){
+            source=uri;append=emptyList();start=0f;end=1f;duration=0L;position=0L
+            previewEnd=-1L;error="";status="";tracks=Tracks.EMPTY
             format=if(runCatching{contentResolver.getType(uri)?.startsWith("audio/")==true}.getOrDefault(false))EditFormat.AAC else EditFormat.MP4
+        }
+        fun load(uri:Uri,queue:List<Uri> = listOf(uri),index:Int=0){
+            p.pause();p.stop();p.clearMediaItems()
+            setSource(uri);library=false
             p.trackSelectionParameters=p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).build()
-            p.setMediaItem(MediaItem.fromUri(uri));p.prepare()
+            p.setMediaItems(queue.map{MediaItem.fromUri(it)},index,0L);p.prepare()
             if(!editing)p.play()
         }
         fun remove(file:File?){file?.let{it.delete();work.remove(it)}}
@@ -143,7 +148,9 @@ class VideoActivity : ComponentActivity() {
                     val at=p.currentPosition
                     val resume=p.playWhenReady
                     p.trackSelectionParameters=p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).build()
-                    p.setMediaItem(MediaItem.Builder().setUri(media).setSubtitleConfigurations(listOf(config)).build(),at)
+                    val index=p.currentMediaItemIndex
+                    p.replaceMediaItem(index,MediaItem.Builder().setUri(media).setSubtitleConfigurations(listOf(config)).build())
+                    p.seekTo(index,at)
                     p.prepare()
                     if(resume)p.play()
                     status=""
@@ -209,6 +216,10 @@ class VideoActivity : ComponentActivity() {
             val listener=object:Player.Listener{
                 override fun onIsPlayingChanged(isPlaying:Boolean){playing=isPlaying}
                 override fun onTracksChanged(value:Tracks){tracks=value}
+                override fun onMediaItemTransition(item:MediaItem?,reason:Int){
+                    val next=item?.localConfiguration?.uri
+                    if(next!=null&&next!=source){if(editing)p.pause();setSource(next)}
+                }
                 override fun onPlayerError(e:PlaybackException){error=tr("تعذر التشغيل. تحقق من الملف أو ترميزه.","Unable to play. Check the file or codec.")+" (${e.errorCodeName})"}
             }
             p.addListener(listener)
@@ -255,7 +266,11 @@ class VideoActivity : ComponentActivity() {
                     TextButton(enabled=!busy&&!saving,onClick={editing=!editing;full=false;if(editing){p.pause();library=false;if(source==null)picker.launch(arrayOf("video/*","audio/*"))}}){Text(if(editing)tr("المشغل","Player")else tr("التحرير","Editor"))}
                 }
             }
-            if(library)VideoLibrary(ar){load(it)}
+            if(library)libraryState.SaveableStateProvider("device-videos"){
+                VideoLibrary(ar){queue,index->
+                    if(index in queue.indices){editing=false;load(queue[index],queue,index)}
+                }
+            }
             else if(source==null)Text(tr("اختر فيديو أو ملفاً صوتياً","Choose a video or audio file"),Modifier.padding(16.dp))
             else {
                 Box(Modifier.weight(1f).fillMaxWidth()){
@@ -308,6 +323,8 @@ class VideoActivity : ComponentActivity() {
                 }
                 if(!locked&&controls){
                     Column(Modifier.fillMaxWidth().padding(horizontal=10.dp)){
+                        val active=source
+                        if(active!=null)Text(remember(active){mediaName(active)},maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text("${mediaTime(position)} / ${mediaTime(duration)}")
                         Slider(value=if(duration>0)(position.toDouble()/duration).toFloat().coerceIn(0f,1f)else 0f,
                             onValueChange={position=(duration.toDouble()*it).toLong();p.seekTo(position)},enabled=duration>0&&!busy)
@@ -318,6 +335,8 @@ class VideoActivity : ComponentActivity() {
                                     p.play()
                                 }
                             }){Text(if(playing)tr("إيقاف مؤقت","Pause")else tr("تشغيل","Play"))}
+                            TextButton(enabled=p.currentMediaItemIndex>0&&!busy,onClick={p.seekTo(p.currentMediaItemIndex-1,0L)}){Text(tr("السابق","Previous"))}
+                            TextButton(enabled=p.currentMediaItemIndex<p.mediaItemCount-1&&!busy,onClick={p.seekTo(p.currentMediaItemIndex+1,0L)}){Text(tr("التالي","Next"))}
                             TextButton(enabled=duration>0&&!busy,onClick={p.seekTo((p.currentPosition-10_000).coerceAtLeast(0));position=p.currentPosition}){Text("−10")}
                             TextButton(enabled=duration>0&&!busy,onClick={p.seekTo((p.currentPosition+10_000).coerceAtMost(duration));position=p.currentPosition}){Text("+10")}
                             TextButton(onClick={aspect=(aspect+1)%5}){Text(listOf(tr("احتواء","Fit"),tr("ملء","Fill"),tr("تكبير","Zoom"),"16:9","4:3")[aspect])}
@@ -325,7 +344,7 @@ class VideoActivity : ComponentActivity() {
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
                             TextButton(onClick={speed=if(speed>=2f).5f else speed+.25f;p.setPlaybackSpeed(speed)}){Text("${speed}×")}
-                            TextButton(onClick={repeat=!repeat;p.repeatMode=if(repeat)Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF}){Text(if(repeat)tr("التكرار يعمل","Repeat on")else tr("تكرار","Repeat"))}
+                            TextButton(onClick={repeat=!repeat;p.repeatMode=if(repeat)Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF}){Text(if(repeat)tr("التكرار يعمل","Repeat on")else tr("تكرار","Repeat"))}
                             TextButton(onClick={trackMenu=C.TRACK_TYPE_AUDIO}){Text(tr("مسار الصوت","Audio track"))}
                             TextButton(onClick={trackMenu=C.TRACK_TYPE_TEXT}){Text(tr("الترجمة","Subtitles"))}
                             TextButton(enabled=!busy&&!saving,onClick={pickSubtitle.launch(arrayOf("*/*"))}){Text(tr("ملف ترجمة","Subtitle file"))}
