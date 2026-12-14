@@ -1,0 +1,81 @@
+name: Pager offscreen A-B (synthetic Android)
+on:
+  push:
+    branches: [qa/pager-prefetch-ab]
+permissions:
+  contents: read
+jobs:
+  ab:
+    timeout-minutes: 18
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build identical release variants except offscreen page count
+        run: |
+          src=app/src/main/java/com/mmplayer/music/MainActivity.kt
+          gradle :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk /tmp/pager-0.apk
+          grep -q 'beyondViewportPageCount = 0' "$src"
+          sed -i 's/beyondViewportPageCount = 0/beyondViewportPageCount = 1/' "$src"
+          gradle :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk /tmp/pager-1.apk
+      - name: Start Android 35 emulator
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --force -n pagerTest -k "system-images;android-35;google_apis;x86_64"
+          nohup emulator -avd pagerTest -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 >/tmp/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 1080x1920
+          adb shell wm density 420
+          adb shell settings put system screen_off_timeout 1800000
+      - name: Compare paired swipes using the same emulator
+        run: |
+          set -e
+          pkg=com.mmplayer.music
+          mkdir -p pager-results
+          for mode in 0 1 1 0; do
+            adb install -r -g "/tmp/pager-${mode}.apk"
+            adb shell am force-stop "$pkg"
+            adb shell am start -W -n "$pkg/.MainActivity"
+            sleep 7
+            adb shell pidof "$pkg"
+            adb shell dumpsys activity activities | grep mResumedActivity > "pager-results/resumed-${mode}.txt" || true
+            adb shell input swipe 925 800 170 800 300; sleep .45
+            adb shell input swipe 170 800 925 800 300; sleep .45
+            adb shell dumpsys gfxinfo "$pkg" reset >/dev/null
+            for repeat in 1 2 3; do
+              for i in 1 2 3; do adb shell input swipe 925 800 170 800 300; sleep .45; done
+              for i in 1 2 3; do adb shell input swipe 170 800 925 800 300; sleep .45; done
+            done
+            adb shell dumpsys gfxinfo "$pkg" framestats > "pager-results/raw-${mode}-$(date +%s).txt"
+          done
+          python - <<'PY' | tee pager-results/summary.txt
+          import pathlib,re,statistics
+          for mode in (0,1):
+              samples=[]
+              for f in sorted(pathlib.Path("pager-results").glob(f"raw-{mode}-*.txt")):
+                  s=f.read_text()
+                  pairs=[(int(a),int(b)) for a,b in re.findall(r"Total frames rendered:\s*(\d+)[\s\S]*?Janky frames:\s*(\d+)",s)]
+                  for total,janky in pairs:
+                      if total>=50:samples.append((total,janky))
+              print(f"beyondViewportPageCount={mode}: {samples}")
+              if not samples:raise SystemExit("No valid frame counters")
+              print(f"Median Janky frames %: {statistics.median(j/t*100 for t,j in samples):.1f}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MMplayer-pager-ab
+          path: pager-results/
