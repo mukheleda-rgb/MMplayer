@@ -55,6 +55,10 @@ ui landscape-menu
 tap landscape-menu "تثبيت أفقي" "Lock landscape"
 adb shell am get-config | tee video-smoke/landscape-config.txt | grep -q -- '-land'
 ui landscape
+if grep -q 'Viewing full screen' video-smoke/landscape.xml; then
+  tap landscape 'Got it'
+  ui landscape
+fi
 tap landscape "حجم العرض: احتواء" "Display mode: Fit"
 adb shell input tap 960 530
 sleep 1
