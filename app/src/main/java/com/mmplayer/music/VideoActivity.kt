@@ -3,6 +3,7 @@ package com.mmplayer.music
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -64,6 +66,7 @@ class VideoActivity : ComponentActivity() {
     private fun temporary(ext:String)=File(cacheDir,"mira-edit-${UUID.randomUUID()}.$ext").also{work.add(it)}
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window,false)
         val ar=getSharedPreferences("mmplayer",0).getString("lang","ar")!="en"
         val autoEdit=intent.getBooleanExtra("edit",false)
         val player=ExoPlayer.Builder(this).build().apply{
@@ -86,7 +89,7 @@ class VideoActivity : ComponentActivity() {
         var library by remember{mutableStateOf(initial==null&&!autoEdit)}
         var editing by remember{mutableStateOf(autoEdit)}
         var locked by remember{mutableStateOf(false)}
-        var full by remember{mutableStateOf(false)}
+        var manualFull by remember{mutableStateOf(false)}
         var controls by remember{mutableStateOf(true)}
         var aspect by remember{mutableIntStateOf(0)}
         var speed by remember{mutableFloatStateOf(1f)}
@@ -143,7 +146,7 @@ class VideoActivity : ComponentActivity() {
             library = true
             pendingResume = null
             p.pause()
-            full = false
+            manualFull = false
         }
         fun setSource(uri:Uri){
             source=uri;append=emptyList();start=0f;end=1f;duration=0L;position=0L
@@ -296,6 +299,9 @@ class VideoActivity : ComponentActivity() {
             }
         }
         val rotatingVideo = source != null && !sourceAudio && !library && !editing
+        val landscapeFullscreen = rotatingVideo &&
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val full = manualFull || landscapeFullscreen
         LaunchedEffect(rotatingVideo, orientation) {
             val desired = if (!rotatingVideo) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else when (orientation) {
                 VideoOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
@@ -315,7 +321,7 @@ class VideoActivity : ComponentActivity() {
                 saving->Unit
                 busy->halt()
                 locked->{locked=false;controls=true}
-                full->full=false
+                manualFull&&!landscapeFullscreen->manualFull=false
                 editing->editing=false
                 !library->leavePlayback()
             }
@@ -334,7 +340,7 @@ class VideoActivity : ComponentActivity() {
                 VideoIconButton(if(editing)Icons.Rounded.PlayCircleFilled else Icons.Rounded.Edit,
                     if(editing)tr("المشغل","Player")else tr("التحرير","Editor"),enabled=!busy&&!saving){
                     if(!editing)saveResume()
-                    editing=!editing;full=false
+                    editing=!editing;manualFull=false
                     if(editing){p.pause();library=false;if(source==null)picker.launch(arrayOf("video/*","audio/*"))}
                 }
             }
@@ -370,8 +376,8 @@ class VideoActivity : ComponentActivity() {
                     }
                     val ratioLabel=listOf(tr("احتواء","Fit"),tr("ملء","Fill"),tr("تكبير","Zoom"),"16:9","4:3")[aspect]
                     VideoIconButton(Icons.Rounded.AspectRatio,tr("حجم العرض: ","Display mode: ")+ratioLabel,selected=aspect!=0){aspect=(aspect+1)%5}
-                    VideoIconButton(if(full)Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                        if(full)tr("تصغير","Exit full screen")else tr("ملء الشاشة","Full screen"),enabled=!editing,selected=full){full=!full}
+                    if(!landscapeFullscreen)VideoIconButton(if(full)Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                        if(full)tr("تصغير","Exit full screen")else tr("ملء الشاشة","Full screen"),enabled=!editing,selected=full){manualFull=!manualFull}
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
                     if(rotatingVideo)VideoOrientationMenu(orientation,ar){value->
@@ -394,7 +400,7 @@ class VideoActivity : ComponentActivity() {
             }
         }
 
-        Column(Modifier.fillMaxSize().background(Color.Black).then(if(full)Modifier else Modifier.systemBarsPadding())){
+        Column(Modifier.fillMaxSize().background(Color.Black).then(if(full)Modifier else Modifier.safeDrawingPadding())){
             if(!floatingPlayback&&!locked&&(!full||controls)) WorkspaceToolbar()
             if(library)libraryState.SaveableStateProvider("device-videos"){
                 VideoLibrary(ar){queue,index->
@@ -465,27 +471,30 @@ class VideoActivity : ComponentActivity() {
                                 }
                             })
                     }
-                    if(floatingPlayback&&!locked&&controls){
-                        WorkspaceToolbar(
-                            Modifier.align(Alignment.TopCenter)
-                                .background(Color.Black.copy(alpha=.64f))
-                                .padding(end=48.dp)
-                        )
-                        PlaybackControls(
-                            Modifier.align(Alignment.BottomCenter)
-                                .background(Color.Black.copy(alpha=.76f)),
-                            floating=true
-                        )
-                    }else if(!locked&&status.isNotBlank()&&!editing){
-                        Text(status,Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha=.76f)).padding(8.dp))
+                    // Overlay controls avoid any display cutout without insetting the video itself.
+                    Box(Modifier.matchParentSize().then(if(full)Modifier.displayCutoutPadding()else Modifier)){
+                        if(floatingPlayback&&!locked&&controls){
+                            WorkspaceToolbar(
+                                Modifier.align(Alignment.TopCenter)
+                                    .background(Color.Black.copy(alpha=.64f))
+                                    .padding(end=48.dp)
+                            )
+                            PlaybackControls(
+                                Modifier.align(Alignment.BottomCenter)
+                                    .background(Color.Black.copy(alpha=.76f)),
+                                floating=true
+                            )
+                        }else if(!locked&&status.isNotBlank()&&!editing){
+                            Text(status,Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha=.76f)).padding(8.dp))
+                        }
+                        if(locked||controls)VideoIconButton(
+                            if(locked)Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                            if(locked)tr("فتح القفل","Unlock")else tr("قفل","Lock"),
+                            enabled=!busy&&!saving,selected=locked,modifier=Modifier.align(Alignment.TopEnd)
+                        ) { locked=!locked;hud.value=null;if(!locked)controls=true }
+                        if(!locked)VideoGestureFeedback(hud,draggingVideo,ar,Modifier.align(Alignment.Center))
+                        if(error.isNotBlank()&&(!floatingPlayback||!controls||locked))Text(error,Modifier.align(Alignment.BottomCenter).padding(10.dp),color=MaterialTheme.colorScheme.error)
                     }
-                    if(locked||controls)VideoIconButton(
-                        if(locked)Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                        if(locked)tr("فتح القفل","Unlock")else tr("قفل","Lock"),
-                        enabled=!busy&&!saving,selected=locked,modifier=Modifier.align(Alignment.TopEnd)
-                    ) { locked=!locked;hud.value=null;if(!locked)controls=true }
-                    if(!locked)VideoGestureFeedback(hud,draggingVideo,ar,Modifier.align(Alignment.Center))
-                    if(error.isNotBlank()&&(!floatingPlayback||!controls||locked))Text(error,Modifier.align(Alignment.BottomCenter).padding(10.dp),color=MaterialTheme.colorScheme.error)
                 }
                 if(!locked&&controls&&editing)PlaybackControls()
                 if(!locked&&editing&&!full)Column(Modifier.weight(1.25f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)){
