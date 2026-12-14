@@ -55,4 +55,3 @@ private fun sampleBackgroundColor(context: Context, uriString: String): Color? {
         } finally { bitmap.recycle() }
     } catch (_: Exception) { null }
 }
-
