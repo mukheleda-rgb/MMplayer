@@ -2,10 +2,13 @@ package com.mmplayer.music
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -20,6 +23,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -91,8 +96,13 @@ class VideoActivity : ComponentActivity() {
         var tracks by remember{mutableStateOf(Tracks.EMPTY)}
         var error by remember{mutableStateOf("")}
         var status by remember{mutableStateOf("")}
-        var hud by remember{mutableStateOf("")}
-        var hudKey by remember{mutableIntStateOf(0)}
+        val hud = remember { mutableStateOf<VideoHud?>(null) }
+        val draggingVideo = remember { mutableStateOf(false) }
+        val orientationPrefs = remember { getSharedPreferences("video_orientation", 0) }
+        val orientationKey = remember(source) { source?.let { videoOrientationKey(it.toString()) } }
+        var orientation by remember(orientationKey) {
+            mutableStateOf(VideoOrientation.read(orientationKey?.let { orientationPrefs.getString(it, null) }))
+        }
         var start by remember{mutableFloatStateOf(0f)}
         var end by remember{mutableFloatStateOf(1f)}
         var gain by remember{mutableFloatStateOf(1f)}
@@ -111,10 +121,9 @@ class VideoActivity : ComponentActivity() {
         val audio=getSystemService(AUDIO_SERVICE) as AudioManager
         val sourceAudio=remember(source){runCatching{source?.let{contentResolver.getType(it)}?.startsWith("audio/")==true}.getOrDefault(false)} ||
             (tracks.containsType(C.TRACK_TYPE_AUDIO)&&!tracks.containsType(C.TRACK_TYPE_VIDEO))
-        fun showHud(s:String){hud=s;hudKey++}
         fun setSource(uri:Uri){
             source=uri;append=emptyList();start=0f;end=1f;duration=0L;position=0L
-            previewEnd=-1L;error="";status="";tracks=Tracks.EMPTY
+            previewEnd=-1L;error="";status="";tracks=Tracks.EMPTY;hud.value=null
             format=if(runCatching{contentResolver.getType(uri)?.startsWith("audio/")==true}.getOrDefault(false))EditFormat.AAC else EditFormat.MP4
         }
         fun load(uri:Uri,queue:List<Uri> = listOf(uri),index:Int=0){
@@ -241,7 +250,15 @@ class VideoActivity : ComponentActivity() {
                 delay(if(previewEnd>=0)75 else 250)
             }while(source!=null)
         }
-        LaunchedEffect(hudKey){delay(1200);hud=""}
+        val rotatingVideo = source != null && !sourceAudio && !library && !editing
+        LaunchedEffect(rotatingVideo, orientation) {
+            val desired = if (!rotatingVideo) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else when (orientation) {
+                VideoOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                VideoOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                VideoOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+            if (requestedOrientation != desired) requestedOrientation = desired
+        }
         val ui=remember{WindowCompat.getInsetsController(window,window.decorView)}
         LaunchedEffect(full){
             if(full){ui.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;ui.hide(WindowInsetsCompat.Type.systemBars())}
@@ -261,9 +278,18 @@ class VideoActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().background(Color.Black).then(if(full)Modifier else Modifier.systemBarsPadding())){
             if(!locked&&(!full||controls)){
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-                    TextButton(enabled=!busy&&!saving,onClick={if(library)finish()else{p.pause();library=true;full=false}}){Text(if(library)tr("رجوع","Back")else tr("المكتبة","Library"))}
-                    TextButton(enabled=!busy&&!saving,onClick={picker.launch(arrayOf("video/*","audio/*"))}){Text(tr("فتح ملف","Open file"))}
-                    TextButton(enabled=!busy&&!saving,onClick={editing=!editing;full=false;if(editing){p.pause();library=false;if(source==null)picker.launch(arrayOf("video/*","audio/*"))}}){Text(if(editing)tr("المشغل","Player")else tr("التحرير","Editor"))}
+                    VideoIconButton(if(library)Icons.Rounded.ArrowBack else Icons.Rounded.VideoLibrary,
+                        if(library)tr("رجوع","Back")else tr("المكتبة","Library"),enabled=!busy&&!saving){
+                        if(library)finish()else{p.pause();library=true;full=false}
+                    }
+                    VideoIconButton(Icons.Rounded.FolderOpen,tr("فتح ملف","Open file"),enabled=!busy&&!saving){
+                        picker.launch(arrayOf("video/*","audio/*"))
+                    }
+                    VideoIconButton(if(editing)Icons.Rounded.PlayCircleFilled else Icons.Rounded.Edit,
+                        if(editing)tr("المشغل","Player")else tr("التحرير","Editor"),enabled=!busy&&!saving){
+                        editing=!editing;full=false
+                        if(editing){p.pause();library=false;if(source==null)picker.launch(arrayOf("video/*","audio/*"))}
+                    }
                 }
             }
             if(library)libraryState.SaveableStateProvider("device-videos"){
@@ -293,32 +319,51 @@ class VideoActivity : ComponentActivity() {
                             .pointerInput(Unit){
                                 var mode=0;var x=0f;var y=0f;var delta=0f;var from=0L;var seek=0L
                                 var vol=0f;var brightness=.5f
-                                val max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
+                                val min = if (Build.VERSION.SDK_INT >= 28) audio.getStreamMinVolume(AudioManager.STREAM_MUSIC).toFloat() else 0f
                                 detectDragGestures(onDragStart={pos->
                                     mode=0;x=pos.x;y=0f;delta=0f;from=p.currentPosition;seek=from
+                                    draggingVideo.value=true
                                     vol=audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
-                                    brightness=window.attributes.screenBrightness.takeIf{it>=0f}?:.5f
-                                },onDragEnd={if(mode==3&&activeDuration>0){p.seekTo(seek);position=seek}}){change,drag->
+                                    brightness=window.attributes.screenBrightness.takeIf{it>=0f}
+                                        ?:runCatching{Settings.System.getInt(contentResolver,Settings.System.SCREEN_BRIGHTNESS,128)/255f}.getOrDefault(.5f).coerceIn(.05f,1f)
+                                },onDragEnd={
+                                    draggingVideo.value=false
+                                    if(mode==3&&activeDuration>0){p.seekTo(seek);position=seek}
+                                },onDragCancel={draggingVideo.value=false;hud.value=null}){change,drag->
                                     if(size.height==0||size.width==0)return@detectDragGestures
                                     change.consume()
                                     delta+=drag.x;y+=drag.y
                                     if(mode==0)mode=if(abs(delta)>abs(y))3 else if(x<size.width/2)1 else 2
                                     when(mode){
-                                        1->{brightness=(brightness-drag.y/size.height).coerceIn(.05f,1f)
-                                            window.attributes=window.attributes.apply{screenBrightness=brightness}
-                                            showHud(tr("السطوع","Brightness")+" ${(brightness*100).roundToInt()}%")}
-                                        2->{vol=(vol-drag.y/size.height*max).coerceIn(0f,max.toFloat())
-                                            runCatching{audio.setStreamVolume(AudioManager.STREAM_MUSIC,vol.roundToInt(),0)}
-                                            showHud(tr("الصوت","Volume")+" ${vol.roundToInt()}/$max")}
-                                        3->{seek=(from+(delta/size.width*120_000).toLong()).coerceIn(0L,activeDuration);showHud(mediaTime(seek))}
+                                        1 -> {
+                                            brightness = videoDragLevel(brightness, drag.y, size.height, .05f, 1f)
+                                            window.attributes = window.attributes.apply { screenBrightness = brightness }
+                                            hud.value = VideoHud(VideoHudKind.BRIGHTNESS,brightness)
+                                        }
+                                        2 -> {
+                                            vol = videoDragLevel(vol, drag.y, size.height, min, max)
+                                            val target = vol.roundToInt()
+                                            if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) != target) {
+                                                runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
+                                            }
+                                            val actual = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+                                            hud.value = VideoHud(VideoHudKind.VOLUME,videoLevelFraction(actual, min, max))
+                                        }
+                                        3 -> {
+                                            seek = (from + (delta / size.width * 120_000).toLong()).coerceIn(0L, activeDuration)
+                                            hud.value = VideoHud(VideoHudKind.SEEK,seekLabel=mediaTime(seek))
+                                        }
                                     }
                                 }
                             })
                     }
-                    if(locked||controls)TextButton(enabled=!busy&&!saving,onClick={locked=!locked;if(!locked)controls=true},modifier=Modifier.align(Alignment.TopEnd)){
-                        Text(if(locked)tr("فتح القفل","Unlock")else tr("قفل","Lock"))
-                    }
-                    if(hud.isNotEmpty()&&!locked)Surface(Modifier.align(Alignment.Center),color=Color.Black.copy(alpha=.7f)){Text(hud,Modifier.padding(10.dp))}
+                    if(locked||controls)VideoIconButton(
+                        if(locked)Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                        if(locked)tr("فتح القفل","Unlock")else tr("قفل","Lock"),
+                        enabled=!busy&&!saving,selected=locked,modifier=Modifier.align(Alignment.TopEnd)
+                    ) { locked=!locked;hud.value=null;if(!locked)controls=true }
+                    if(!locked)VideoGestureFeedback(hud,draggingVideo,ar,Modifier.align(Alignment.Center))
                     if(error.isNotBlank())Text(error,Modifier.align(Alignment.BottomCenter).padding(10.dp),color=MaterialTheme.colorScheme.error)
                 }
                 if(!locked&&controls){
@@ -329,25 +374,46 @@ class VideoActivity : ComponentActivity() {
                         Slider(value=if(duration>0)(position.toDouble()/duration).toFloat().coerceIn(0f,1f)else 0f,
                             onValueChange={position=(duration.toDouble()*it).toLong();p.seekTo(position)},enabled=duration>0&&!busy)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-                            TextButton(enabled=!busy,onClick={
+                            VideoIconButton(if(playing)Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if(playing)tr("إيقاف مؤقت","Pause")else tr("تشغيل","Play"),enabled=!busy){
                                 if(p.isPlaying)p.pause()else{
                                     if(p.playbackState==Player.STATE_ENDED)p.seekToDefaultPosition()
                                     p.play()
                                 }
-                            }){Text(if(playing)tr("إيقاف مؤقت","Pause")else tr("تشغيل","Play"))}
-                            TextButton(enabled=p.currentMediaItemIndex>0&&!busy,onClick={p.seekTo(p.currentMediaItemIndex-1,0L)}){Text(tr("السابق","Previous"))}
-                            TextButton(enabled=p.currentMediaItemIndex<p.mediaItemCount-1&&!busy,onClick={p.seekTo(p.currentMediaItemIndex+1,0L)}){Text(tr("التالي","Next"))}
-                            TextButton(enabled=duration>0&&!busy,onClick={p.seekTo((p.currentPosition-10_000).coerceAtLeast(0));position=p.currentPosition}){Text("−10")}
-                            TextButton(enabled=duration>0&&!busy,onClick={p.seekTo((p.currentPosition+10_000).coerceAtMost(duration));position=p.currentPosition}){Text("+10")}
-                            TextButton(onClick={aspect=(aspect+1)%5}){Text(listOf(tr("احتواء","Fit"),tr("ملء","Fill"),tr("تكبير","Zoom"),"16:9","4:3")[aspect])}
-                            TextButton(enabled=!editing,onClick={full=!full}){Text(if(full)tr("تصغير","Exit full screen")else tr("ملء الشاشة","Full screen"))}
+                            }
+                            VideoIconButton(Icons.Rounded.SkipPrevious,tr("السابق","Previous"),enabled=p.currentMediaItemIndex>0&&!busy){
+                                p.seekTo(p.currentMediaItemIndex-1,0L)
+                            }
+                            VideoIconButton(Icons.Rounded.SkipNext,tr("التالي","Next"),enabled=p.currentMediaItemIndex<p.mediaItemCount-1&&!busy){
+                                p.seekTo(p.currentMediaItemIndex+1,0L)
+                            }
+                            VideoIconButton(Icons.Rounded.Replay10,tr("رجوع 10 ثوانٍ","Back 10 seconds"),enabled=duration>0&&!busy){
+                                p.seekTo((p.currentPosition-10_000).coerceAtLeast(0));position=p.currentPosition
+                            }
+                            VideoIconButton(Icons.Rounded.Forward10,tr("تقديم 10 ثوانٍ","Forward 10 seconds"),enabled=duration>0&&!busy){
+                                p.seekTo((p.currentPosition+10_000).coerceAtMost(duration));position=p.currentPosition
+                            }
+                            val ratioLabel=listOf(tr("احتواء","Fit"),tr("ملء","Fill"),tr("تكبير","Zoom"),"16:9","4:3")[aspect]
+                            VideoIconButton(Icons.Rounded.AspectRatio,tr("حجم العرض: ","Display mode: ")+ratioLabel,selected=aspect!=0){aspect=(aspect+1)%5}
+                            VideoIconButton(if(full)Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                if(full)tr("تصغير","Exit full screen")else tr("ملء الشاشة","Full screen"),enabled=!editing,selected=full){full=!full}
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-                            TextButton(onClick={speed=if(speed>=2f).5f else speed+.25f;p.setPlaybackSpeed(speed)}){Text("${speed}×")}
-                            TextButton(onClick={repeat=!repeat;p.repeatMode=if(repeat)Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF}){Text(if(repeat)tr("التكرار يعمل","Repeat on")else tr("تكرار","Repeat"))}
-                            TextButton(onClick={trackMenu=C.TRACK_TYPE_AUDIO}){Text(tr("مسار الصوت","Audio track"))}
-                            TextButton(onClick={trackMenu=C.TRACK_TYPE_TEXT}){Text(tr("الترجمة","Subtitles"))}
-                            TextButton(enabled=!busy&&!saving,onClick={pickSubtitle.launch(arrayOf("*/*"))}){Text(tr("ملف ترجمة","Subtitle file"))}
+                            if(rotatingVideo)VideoOrientationMenu(orientation,ar){value->
+                                orientation=value
+                                orientationKey?.let{key->orientationPrefs.edit().apply{
+                                    if(value==VideoOrientation.AUTO)remove(key)else putString(key,value.preference)
+                                }.apply()}
+                            }
+                            VideoIconButton(Icons.Rounded.Speed,tr("سرعة التشغيل: ","Playback speed: ")+"${speed}×",selected=speed!=1f){
+                                speed=if(speed>=2f).5f else speed+.25f;p.setPlaybackSpeed(speed)
+                            }
+                            VideoIconButton(Icons.Rounded.Repeat,if(repeat)tr("إيقاف التكرار","Turn repeat off")else tr("تشغيل التكرار","Turn repeat on"),selected=repeat){
+                                repeat=!repeat;p.repeatMode=if(repeat)Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+                            }
+                            VideoIconButton(Icons.Rounded.GraphicEq,tr("مسار الصوت","Audio track")){trackMenu=C.TRACK_TYPE_AUDIO}
+                            VideoIconButton(Icons.Rounded.Subtitles,tr("الترجمة","Subtitles"),selected=tracks.isTypeSelected(C.TRACK_TYPE_TEXT)){trackMenu=C.TRACK_TYPE_TEXT}
+                            VideoIconButton(Icons.Rounded.NoteAdd,tr("إضافة ملف ترجمة","Add subtitle file"),enabled=!busy&&!saving){pickSubtitle.launch(arrayOf("*/*"))}
                         }
                     }
                 }

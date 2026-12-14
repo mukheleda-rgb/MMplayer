@@ -39,6 +39,6 @@
                 <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
-    <activity android:name=".VideoActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden"><intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="video/*"/></intent-filter></activity>
+    <activity android:name=".VideoActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"><intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="video/*"/></intent-filter></activity>
     </application>
 </manifest>
