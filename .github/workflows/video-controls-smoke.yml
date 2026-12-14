@@ -1,0 +1,99 @@
+name: Video controls and rotation (synthetic Android)
+on:
+  push:
+    branches: [qa/video-controls-smoke]
+permissions:
+  contents: read
+jobs:
+  ab:
+    timeout-minutes: 18
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build optimized Release
+        run: gradle :app:assembleRelease
+      - name: Configure official Android command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools emulator system-images;android-35;default;x86_64"
+      - name: Start Android 35 emulator
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/pager-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force -n pagerTest -k "system-images;android-35;default;x86_64" -p "$ANDROID_AVD_HOME/pagerTest.avd"
+          test -s "$ANDROID_AVD_HOME/pagerTest.avd/config.ini"
+          if ! test -s "$ANDROID_AVD_HOME/pagerTest.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/pagerTest.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/pagerTest.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx pagerTest
+          nohup "$ANDROID_HOME/emulator/emulator" -avd pagerTest -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072 >/tmp/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device || { cat /tmp/emulator.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done' || { cat /tmp/emulator.log; exit 1; }
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell wm size 1080x1920
+          adb shell wm density 420
+          adb shell settings put system screen_off_timeout 1800000
+      - name: Open a synthetic video and exercise the player
+        run: |
+          mkdir -p video-smoke
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=20 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 100 -c:v libx264 -pix_fmt yuv420p -c:a aac /tmp/mira-controls.mp4
+          adb install -g app/build/outputs/apk/release/app-release.apk
+          adb shell mkdir -p /sdcard/Movies
+          adb push /tmp/mira-controls.mp4 /sdcard/Movies/mira-controls.mp4
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/mira-controls.mp4
+          adb shell am start -W -a android.intent.action.VIEW -t video/mp4 -d file:///sdcard/Movies/mira-controls.mp4 -n com.mmplayer.music/.VideoActivity
+          sleep 5
+          adb exec-out screencap -p > video-smoke/player.png
+          ui() { adb shell uiautomator dump /sdcard/video-ui.xml >/dev/null; adb exec-out cat /sdcard/video-ui.xml >video-smoke/"$1".xml; }
+          tap() {
+            local coord
+            coord="$(python -c 'import re,sys,xml.etree.ElementTree as X; labels=set(sys.argv[2:]); tree=X.parse(sys.argv[1]); nodes=[n for n in tree.iter("node") if labels & {n.get("content-desc"),n.get("text")}]; assert nodes,f"Missing {labels}"; a,b,c,d=map(int,re.findall(r"\d+",nodes[0].get("bounds"))); print((a+c)//2,(b+d)//2)' "video-smoke/$1.xml" "${@:2}")"
+            adb shell input tap $coord
+            sleep 1
+          }
+          ui playing
+          grep -Eq 'إيقاف مؤقت|Pause' video-smoke/playing.xml
+          adb shell input keyevent 24
+          adb shell input swipe 140 530 140 230 2300 & sw=$!
+          sleep 1
+          adb exec-out screencap -p > video-smoke/brightness.png
+          wait "$sw"
+          adb shell input swipe 850 620 850 310 2300 & sw=$!
+          sleep 1
+          adb exec-out screencap -p > video-smoke/volume.png
+          wait "$sw"
+          sleep 2
+          ui rotation
+          tap rotation "تدوير تلقائي" "Auto rotate"
+          ui rotation-menu
+          tap rotation-menu "تثبيت أفقي" "Lock landscape"
+          sleep 2
+          adb shell am get-config | tee video-smoke/landscape-config.txt | grep -q -- '-land'
+          ui landscape
+          grep -Eq 'إيقاف مؤقت|Pause' video-smoke/landscape.xml
+          tap landscape "تثبيت أفقي" "Lock landscape"
+          ui landscape-menu
+          tap landscape-menu "تثبيت عمودي" "Lock portrait"
+          sleep 2
+          adb shell am get-config | tee video-smoke/portrait-config.txt | grep -q -- '-port'
+          ui portrait
+          grep -Eq 'إيقاف مؤقت|Pause' video-smoke/portrait.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MMplayer-video-controls-smoke
+          path: video-smoke/
