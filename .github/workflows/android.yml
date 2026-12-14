@@ -23,9 +23,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle :app:testDebugUnitTest :app:assembleDebug
-      - name: Upload APK
+      - name: Test and build Debug and optimized Release
+        run: gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
+      - name: Upload optimized Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MMplayer-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+      - name: Upload Debug APK for comparison
         uses: actions/upload-artifact@v4
         with:
           name: MMplayer-debug-apk
