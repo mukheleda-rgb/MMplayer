@@ -24,6 +24,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -70,7 +71,7 @@ internal fun LibraryTab(pane:LibraryPane, actions:LibraryActions, headerAccessor
     val collapsibleLibraryHeader = activeTab == "music" || activeTab == "quran" || activeTab == "playlist"
     var libraryHeaderHeightPx by remember(activeTab) { mutableIntStateOf(0) }
     var libraryHeaderCollapsePx by remember(activeTab) { mutableFloatStateOf(0f) }
-    val libraryHeaderScroll = remember(activeTab, libraryHeaderHeightPx) {
+    val libraryHeaderScroll = remember(activeTab) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (!collapsibleLibraryHeader || libraryHeaderHeightPx <= 0) return Offset.Zero
@@ -84,7 +85,12 @@ internal fun LibraryTab(pane:LibraryPane, actions:LibraryActions, headerAccessor
     Column(Modifier.fillMaxSize().nestedScroll(libraryHeaderScroll)) {
         Box(
             Modifier.fillMaxWidth()
-                .height(with(LocalDensity.current) { (libraryHeaderHeightPx - libraryHeaderCollapsePx).coerceAtLeast(0f).toDp() })
+                .layout { child, constraints ->
+                    val height = (libraryHeaderHeightPx - libraryHeaderCollapsePx).roundToInt()
+                        .coerceIn(constraints.minHeight, constraints.maxHeight)
+                    val placeable = child.measure(constraints.copy(minHeight = height, maxHeight = height))
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                }
                 .clipToBounds()
         ) {
             Column(

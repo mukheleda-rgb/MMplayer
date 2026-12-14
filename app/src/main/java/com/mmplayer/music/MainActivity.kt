@@ -750,6 +750,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var backgroundPickerTab by remember { mutableStateOf("home") }
     val tabKeys = remember { listOf("home", "music", "quran", "lists", "settings") }
     val pagerState = rememberPagerState(pageCount = { tabKeys.size })
+    val highlightedPage by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
     var detailRoute by remember { mutableStateOf<String?>(null) }
     val tab by remember(pagerState) { derivedStateOf {
         val settled = tabKeys[pagerState.settledPage.coerceIn(tabKeys.indices)]
@@ -962,7 +963,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     NavigationBar(containerColor = th.panel) {
                         NavigationBarItem(selected = false, onClick = { if (playing) toggle(); ctx.startActivity(Intent(ctx, VideoActivity::class.java)) }, icon = { Icon(Icons.Rounded.PlayArrow, null, tint = th.accent) }, label = { Text(tr("الفيديو", "Video"), fontSize = 11.sp) })
                         listOf(Triple("home", Icons.Rounded.Home, tr("الرئيسية", "Home")), Triple("music", Icons.Rounded.MusicNote, tr("الموسيقى", "Music")), Triple("quran", Icons.Rounded.MenuBook, tr("القرآن", "Quran")), Triple("lists", Icons.Rounded.QueueMusic, tr("قوائمي", "Playlists")), Triple("settings", Icons.Rounded.Settings, tr("الإعدادات", "Settings"))).forEach { item ->
-                            val selectedTab = tabKeys[pagerState.currentPage.coerceIn(tabKeys.indices)] == item.first
+                            val selectedTab = tabKeys[highlightedPage.coerceIn(tabKeys.indices)] == item.first
                             NavigationBarItem(
                                 selected = selectedTab,
                                 onClick = { navigateTo(item.first) },
@@ -992,7 +993,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
                     userScrollEnabled = true,
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = 0,
                     key = { tabKeys[it] },
                     pageSpacing = 0.dp
                 ) { page ->
@@ -1709,14 +1710,16 @@ private fun trackTransition(effect: String): AnimatedContentTransitionScope<Trac
 
 @Composable
 private fun WaveformBars(playing: Boolean, color: Color, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "waveform")
-    val phase = transition.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "phase")
+    val phase = if (playing) {
+        val transition = rememberInfiniteTransition(label = "waveform")
+        transition.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "phase")
+    } else null
     Canvas(modifier) {
         val count = 32
         val gap = size.width * 0.012f
         val barWidth = (size.width - gap * (count - 1)) / count
         for (i in 0 until count) {
-            val amp = if (playing) 0.2f + 0.8f * abs(sin(phase.value + i * 0.45f) * cos(phase.value * 0.7f + i * 0.2f)) else 0.1f
+            val amp = if (playing) 0.2f + 0.8f * abs(sin((phase?.value ?: 0f) + i * 0.45f) * cos(phase.value * 0.7f + i * 0.2f)) else 0.1f
             val h = size.height * amp
             drawRoundRect(color.copy(alpha = 0.45f + 0.55f * amp), topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2f), size = androidx.compose.ui.geometry.Size(barWidth, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f))
         }
