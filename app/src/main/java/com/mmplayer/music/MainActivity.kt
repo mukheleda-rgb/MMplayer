@@ -978,15 +978,15 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     if (isSharedBackground) {
                         val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
                         val bigWidth = maxWidth * tabKeys.size
-                        val model = remember(globalBackground) { Uri.parse(globalBackground) }
+                        val model = rememberBackgroundRequest(globalBackground, maxWidth, maxHeight, if (isPanoramic) tabKeys.size else 1)
                         AsyncImage(model, null, contentScale = ContentScale.Crop,
                             modifier = if (isPanoramic) Modifier.align(Alignment.Center).requiredWidth(bigWidth).fillMaxHeight()
                                 .graphicsLayer {
                                     val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
                                     translationX = panoramaSlide(size.width / tabKeys.size, tabKeys.size, position, rtl)
                                     translationY = (panoramaVerticalPosition - 0.5f) * size.height * 0.8f
-                                }.blur(globalBackgroundBlur.dp)
-                            else Modifier.fillMaxSize().blur(globalBackgroundBlur.dp))
+                                }.backgroundBlur(globalBackgroundBlur)
+                            else Modifier.fillMaxSize().backgroundBlur(globalBackgroundBlur))
                         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = globalBackgroundDim)))
                     }
                 HorizontalPager(
@@ -1015,9 +1015,11 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     val cardAlpha = if (cardTransparencyEnabled) gridCardAlpha else 1f
                     Box(Modifier.fillMaxSize().clipToBounds().background(if (isSharedBackground) Color.Transparent else th.bg)) {
                         if (bg.isNotBlank()) {
-                            val model = remember(bg) { Uri.parse(bg) }
-                            AsyncImage(model, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
-                            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = tabDim[pageKey] ?: 0.68f)))
+                            BoxWithConstraints(Modifier.matchParentSize()) {
+                                val model = rememberBackgroundRequest(bg, maxWidth, maxHeight, 1)
+                                AsyncImage(model, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().backgroundBlur(tabBlur[pageKey] ?: 0f))
+                                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = tabDim[pageKey] ?: 0.68f)))
+                            }
                         }
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
