@@ -907,7 +907,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         }
         AnimatedContent(targetState = expanded && current != null, transitionSpec = { (fadeIn(tween(230)) + scaleIn(initialScale = 0.94f, animationSpec = tween(230))) togetherWith (fadeOut(tween(170)) + scaleOut(targetScale = 0.97f, animationSpec = tween(170))) }, label = "player-expand-collapse") { showFullPlayer ->
         if (showFullPlayer && current != null) {
-            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, playerBackgroundImage, { playerBackgroundPicker.launch(arrayOf("image/*")) }, { playerBackgroundImage = ""; prefs.edit().remove("player_background_image").apply() }, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true })
+            FullPlayer(current, playerQueue, playing, th, ar, playerEffect, playerTheme, playerBackgroundImage, { playerBackgroundPicker.launch(arrayOf("image/*")) }, { playerBackgroundImage = ""; prefs.edit().remove("player_background_image").apply() }, currentPositionMs, { expanded = false }, toggle, next, previous, { play(it, playerQueue) }, { seekTo(it) }, repeatMode, cycleRepeat, shuffleEnabled, toggleShuffle, { playerSettingsDialog = true }, { equalizerDialog = true }, animateWaveform = expanded)
         } else {
             Scaffold(containerColor = th.bg, bottomBar = {
                 Column {
@@ -1711,8 +1711,8 @@ private fun trackTransition(effect: String): AnimatedContentTransitionScope<Trac
 }
 
 @Composable
-private fun WaveformBars(playing: Boolean, color: Color, modifier: Modifier = Modifier) {
-    val phase = if (playing) {
+private fun WaveformBars(playing: Boolean, color: Color, modifier: Modifier = Modifier, animate: Boolean = true) {
+    val phase = if (playing && animate) {
         val transition = rememberInfiniteTransition(label = "waveform")
         transition.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "phase")
     } else null
@@ -1721,7 +1721,7 @@ private fun WaveformBars(playing: Boolean, color: Color, modifier: Modifier = Mo
         val gap = size.width * 0.012f
         val barWidth = (size.width - gap * (count - 1)) / count
         for (i in 0 until count) {
-            val amp = if (playing) 0.2f + 0.8f * abs(sin((phase?.value ?: 0f) + i * 0.45f) * cos(phase.value * 0.7f + i * 0.2f)) else 0.1f
+            val amp = if (playing) 0.2f + 0.8f * abs(sin((phase?.value ?: 0f) + i * 0.45f) * cos((phase?.value ?: 0f) * 0.7f + i * 0.2f)) else 0.1f
             val h = size.height * amp
             drawRoundRect(color.copy(alpha = 0.45f + 0.55f * amp), topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2f), size = androidx.compose.ui.geometry.Size(barWidth, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f))
         }
@@ -1751,7 +1751,7 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerBackgroundImage: String, choosePlayerBackground: () -> Unit, clearPlayerBackground: () -> Unit, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit) {
+private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerBackgroundImage: String, choosePlayerBackground: () -> Unit, clearPlayerBackground: () -> Unit, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit, animateWaveform: Boolean) {
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
     val playerBackground = when (playerTheme) {
         "3d" -> Color(0xFF171A22)
@@ -1828,7 +1828,7 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
                 PlayerNeighborCard(queue.getOrNull(carouselIndex + 1), th, false, { next() }, Modifier.width(58.dp).height(104.dp))
             }
         }
-        if (playerTheme == "wave" || playerTheme == "neon" || playerTheme == "ambient") WaveformBars(playing, playerAccent, Modifier.fillMaxWidth().height(40.dp).padding(top = 8.dp))
+        if (playerTheme == "wave" || playerTheme == "neon" || playerTheme == "ambient") WaveformBars(playing, playerAccent, Modifier.fillMaxWidth().height(40.dp).padding(top = 8.dp), animateWaveform)
         Spacer(Modifier.height(24.dp))
         AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "now-playing-track") { animatedTrack ->
             Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
