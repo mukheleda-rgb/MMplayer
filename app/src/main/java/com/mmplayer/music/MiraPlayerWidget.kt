@@ -50,6 +50,7 @@ class MiraPlayerWidgetProvider : AppWidgetProvider() {
         fun updateProgressAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, MiraPlayerWidgetProvider::class.java))
+            if (ids.isEmpty()) return
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val cache = runCatching { JSONArray(prefs.getString("library_cache_v1", "[]") ?: "[]") }.getOrDefault(JSONArray())
             val lastId = prefs.getLong("last_track_id", -1L)
@@ -234,7 +235,7 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                                 controller.play()
                             } else {
                                 val lastId = appContext.getSharedPreferences(MiraPlayerWidgetProvider.PREFS, Context.MODE_PRIVATE).getLong("last_track_id", -1L)
-                                val fallback = Intent(intent).setAction(MiraPlayerWidgetProvider.ACTION_TRACK).putExtra(MiraPlayerWidgetProvider.EXTRA_TRACK_ID, lastId)
+                                val fallback = Intent(intent).setAction(MiraPlayerWidgetProvider.ACTION_TRACK).putExtra(MiraPlayerWidgetProvider.EXTRA_TRACK_ID, lastId).putExtra("restore_position", true)
                                 // Reuse this connection and resolve the queue below.
                                 playWidgetQueue(appContext, fallback, controller)
                             }
@@ -282,10 +283,7 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
             }.map { it.id }
         }
         // Ignore invalid or stale IDs before handing the queue to Media3.
-        val effectiveIds = if (selectedId > 0L && selectedId !in queueIds) listOf(selectedId) + queueIds else queueIds
-        val queue = effectiveIds.distinct().mapNotNull { id ->
-            if (id <= 0L) null else tracks.firstOrNull { it.id == id }
-        }
+        val queue = widgetQueue(queueIds, tracks.associateBy { it.id }, selectedId)
         val selectedIndex = queue.indexOfFirst { it.id == selectedId }
         if (queue.isNotEmpty()) {
             val startIndex = selectedIndex.takeIf { it >= 0 } ?: 0
@@ -301,13 +299,14 @@ class MiraWidgetActionReceiver : BroadcastReceiver() {
                     )
                     .build()
             }
-            controller.setMediaItems(mediaItems, startIndex, 0L)
+            val restore = intent.getBooleanExtra("restore_position", false) && queue[startIndex].id == selectedId
+            val startPosition = if (restore) prefs.getLong("last_position_ms", 0L).coerceIn(0L, queue[startIndex].duration.coerceAtLeast(0L)) else 0L
+            controller.setMediaItems(mediaItems, startIndex, startPosition)
             controller.prepare()
             controller.play()
             prefs.edit()
                 .putLong("last_track_id", queue[startIndex].id)
-                .putLong("last_position_ms", 0L)
-                .putBoolean("playing", true)
+                .putLong("last_position_ms", startPosition)
                 .apply()
         }
     }

@@ -1927,7 +1927,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     selected?.let { t ->
         AlertDialog(
             containerColor = th.panel, titleContentColor = th.primaryText, textContentColor = th.secondaryText, iconContentColor = th.accent,
-            onDismissRequest = { selected = null }, title = { Text(t.title, maxLines = 1) }, text = { Column {
+            onDismissRequest = { selected = null }, title = { Text(t.title, maxLines = 1) }, text = { Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
             TextButton(onClick = { val updated = categoryOverrides + (t.id to !t.quran); categoryOverrides = updated; val json = JSONObject(); updated.forEach { (id, isQuran) -> json.put(id.toString(), isQuran) }; prefs.edit().putString("category_overrides", json.toString()).apply(); selected = null; Toast.makeText(ctx, if (t.quran) tr("تم نقل الملف إلى تصنيف الموسيقى", "File moved to Music") else tr("تم نقل الملف إلى تصنيف القرآن", "File moved to Quran"), Toast.LENGTH_SHORT).show() }) { Text(if (t.quran) tr("تغيير التصنيف إلى الموسيقى", "Change category to Music") else tr("تغيير التصنيف إلى القرآن", "Change category to Quran")) }
             TextButton(onClick = {
                 val wasFavorite = t.id in favoriteIds
@@ -1951,6 +1951,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             TextButton(onClick = { dialog = "add" }) { Text(tr("إضافة إلى قائمة تشغيل", "Add to playlist")) }
             TextButton(onClick = { dialog = "new"; newName = "" }) { Text(tr("إنشاء قائمة جديدة", "Create new playlist")) }
             TextButton(onClick = { dialog = "details" }) { Text(tr("معلومات الملف وموقعه وحجمه", "File details, path and size")) }
+            TextButton(onClick = { selected = null; if (playing) toggle(); ctx.startActivity(Intent(ctx, VideoActivity::class.java).setData(t.uri).putExtra("edit", true)) }) {
+                Text(tr("قص أو تحويل نسخة صوتية", "Trim or convert an audio copy"))
+            }
             TextButton(onClick = {
                 if (tab == "playlist") lists = lists + (activeList to lists[activeList].orEmpty().filterNot { it == t.id })
                 else lists = lists.mapValues { (_, ids) -> ids - t.id }
@@ -2357,23 +2360,21 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
     var draggedHeight by remember { mutableFloatStateOf(72f) }
     val latestRows by rememberUpdatedState(rows)
     val latestMove by rememberUpdatedState(move)
-    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val edge = with(density) { 64.dp.toPx() }
+    val maxScroll = with(density) { 19.dp.toPx() }
 
     LaunchedEffect(draggingTrack?.id) {
         while (draggingTrack != null) {
             val info = listState.layoutInfo
-            val edge = 72f
-            when {
-                dragPointerY < info.viewportStartOffset + edge -> listState.scrollBy(-18f)
-                dragPointerY > info.viewportEndOffset - edge -> listState.scrollBy(18f)
-            }
+            val delta = edgeScroll(dragPointerY, info.viewportStartOffset, info.viewportEndOffset, edge, maxScroll)
+            if (delta != 0f) listState.scrollBy(delta)
             val target = listState.layoutInfo.visibleItemsInfo
                 .filter { it.key != draggingTrack?.id }
                 .minByOrNull { kotlin.math.abs(dragPointerY - (it.offset + it.size / 2f)) }
             if (target != null) {
                 val center = target.offset + target.size / 2f
-                dropIndex = (if (dragPointerY > center) target.index + 1 else target.index)
-                    .coerceIn(0, (latestRows.size - 1).coerceAtLeast(0))
+                dropIndex = reorderTarget(dragStartIndex, target.index, dragPointerY > center, latestRows.size)
             }
             delay(16L)
         }
@@ -2415,12 +2416,8 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
                         .minByOrNull { kotlin.math.abs(dragPointerY - (it.offset + it.size / 2f)) }
                     if (target != null) {
                         val center = target.offset + target.size / 2f
-                        dropIndex = (if (dragPointerY > center) target.index + 1 else target.index)
-                            .coerceIn(0, (latestRows.size - 1).coerceAtLeast(0))
+                        dropIndex = reorderTarget(dragStartIndex, target.index, dragPointerY > center, latestRows.size)
                     }
-                    val info = listState.layoutInfo
-                    if (dragPointerY < info.viewportStartOffset + 72f) scope.launch { listState.scrollBy(-22f) }
-                    else if (dragPointerY > info.viewportEndOffset - 72f) scope.launch { listState.scrollBy(22f) }
                 }
             }
         }
@@ -2524,14 +2521,15 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
             var draggedSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             val latestRows by rememberUpdatedState(rows)
             val latestMove by rememberUpdatedState(move)
-            val scope = rememberCoroutineScope()
+            val density = LocalDensity.current
+            val edge = with(density) { 64.dp.toPx() }
+            val maxScroll = with(density) { 19.dp.toPx() }
+            val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
             LaunchedEffect(draggingTrack?.id) {
                 while (draggingTrack != null) {
                     val info = gridState.layoutInfo
-                    when {
-                        dragPointer.y < info.viewportStartOffset + 78f -> gridState.scrollBy(-18f)
-                        dragPointer.y > info.viewportEndOffset - 78f -> gridState.scrollBy(18f)
-                    }
+                    val delta = edgeScroll(dragPointer.y, info.viewportStartOffset, info.viewportEndOffset, edge, maxScroll)
+                    if (delta != 0f) gridState.scrollBy(delta)
                     val target = gridState.layoutInfo.visibleItemsInfo.filter { it.key != draggingTrack?.id }
                         .minByOrNull { item ->
                             val dx = dragPointer.x - (item.offset.x + item.size.width / 2f)
@@ -2541,8 +2539,8 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                     if (target != null) {
                         val centerX = target.offset.x + target.size.width / 2f
                         val centerY = target.offset.y + target.size.height / 2f
-                        val after = dragPointer.y > centerY || (kotlin.math.abs(dragPointer.y - centerY) < target.size.height * .25f && dragPointer.x > centerX)
-                        dropIndex = (target.index + if (after) 1 else 0).coerceIn(0, (latestRows.size - 1).coerceAtLeast(0))
+                        val after = if (kotlin.math.abs(dragPointer.y - centerY) < target.size.height * .25f) (dragPointer.x > centerX) != rtl else dragPointer.y > centerY
+                        dropIndex = reorderTarget(dragStartIndex, target.index, after, latestRows.size)
                     }
                     delay(16L)
                 }
@@ -2578,7 +2576,7 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                     }
                 ) { change, amount ->
                     if (draggingTrack != null) {
-                        dragPointer += amount
+                        dragPointer = (dragPointer + amount).let { Offset(it.x.coerceIn(0f, size.width.toFloat()), it.y.coerceIn(0f, size.height.toFloat())) }
                         change.consume()
                         val target = gridState.layoutInfo.visibleItemsInfo.filter { it.key != draggingTrack?.id }
                             .minByOrNull { item ->
@@ -2589,12 +2587,9 @@ private fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, p
                         if (target != null) {
                             val centerX = target.offset.x + target.size.width / 2f
                             val centerY = target.offset.y + target.size.height / 2f
-                            val after = dragPointer.y > centerY || (kotlin.math.abs(dragPointer.y - centerY) < target.size.height * .25f && dragPointer.x > centerX)
-                            dropIndex = (target.index + if (after) 1 else 0).coerceIn(0, (latestRows.size - 1).coerceAtLeast(0))
+                            val after = if (kotlin.math.abs(dragPointer.y - centerY) < target.size.height * .25f) (dragPointer.x > centerX) != rtl else dragPointer.y > centerY
+                            dropIndex = reorderTarget(dragStartIndex, target.index, after, latestRows.size)
                         }
-                        val info = gridState.layoutInfo
-                        if (dragPointer.y < info.viewportStartOffset + 78f) scope.launch { gridState.scrollBy(-22f) }
-                        else if (dragPointer.y > info.viewportEndOffset - 78f) scope.launch { gridState.scrollBy(22f) }
                     }
                 }
             }) {
