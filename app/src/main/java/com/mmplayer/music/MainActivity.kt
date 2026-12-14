@@ -622,14 +622,11 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { equalizer?.release(); controllerFuture?.let { MediaController.releaseFuture(it) }; controllerFuture = null; super.onDestroy() }
 }
 @Composable
-private fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier = Modifier, fontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif) {
-    val transition = rememberInfiniteTransition(label = "sectionTitleGlow")
-    val glow by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Reverse),
-        label = "sectionTitleGlowAlpha"
-    )
+private fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier = Modifier, fontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif, animate: Boolean = true) {
+    val glow = if (animate) {
+        val transition = rememberInfiniteTransition(label = "sectionTitleGlow")
+        transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Reverse), label = "sectionTitleGlowAlpha").value
+    } else 0.66f
     Box(modifier.height(58.dp), contentAlignment = Alignment.CenterStart) {
         Text(
             title,
@@ -649,6 +646,9 @@ private fun GlowingSectionTitle(title: String, th: AppTheme, modifier: Modifier 
         )
     }
 }
+
+private fun libraryFolder(track: Track) = track.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" }
+private fun libraryFolderCounts(tracks: List<Track>) = tracks.groupingBy(::libraryFolder).eachCount().toSortedMap()
 
 private fun time(ms: Long) = String.format(Locale.getDefault(), "%d:%02d", ms / 60000, (ms / 1000) % 60)
 private fun sizeText(n: Long) = if (n >= 1048576) String.format(Locale.US, "%.1f MB", n / 1048576.0) else String.format(Locale.US, "%.0f KB", n / 1024.0)
@@ -688,7 +688,6 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var selectedTrackIds by remember { mutableStateOf(setOf<Long>()) }
     var selectionMode by remember { mutableStateOf(false) }
     LaunchedEffect(selectedTrackIds) { if (selectedTrackIds.isEmpty()) selectionMode = false }
-    var tab by remember { mutableStateOf("home") }
     var expanded by remember { mutableStateOf(false) }
     var miniDragX by remember { mutableFloatStateOf(0f) }
     var miniDragY by remember { mutableFloatStateOf(0f) }
@@ -749,10 +748,38 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var globalBackgroundDim by remember { mutableFloatStateOf(prefs.getFloat("global_background_dim", 0.68f).coerceIn(0f, 0.96f)) }
     var globalBackgroundBlur by remember { mutableFloatStateOf(prefs.getFloat("global_background_blur", 0f).coerceIn(0f, 24f)) }
     var backgroundPickerTab by remember { mutableStateOf("home") }
-    val tabKeys = listOf("home", "music", "quran", "lists", "settings")
-    val pagerState = rememberPagerState(initialPage = tabKeys.indexOf(if (tab == "playlist") "lists" else tab).coerceAtLeast(0), pageCount = { tabKeys.size })
-    LaunchedEffect(tab) { val mappedTab = when (tab) { "playlist" -> "lists"; "most", "recent" -> "home"; else -> tab }; val page = tabKeys.indexOf(mappedTab).coerceAtLeast(0); if (pagerState.currentPage != page) pagerState.animateScrollToPage(page) }
-    LaunchedEffect(pagerState.settledPage) { val pageTab = tabKeys[pagerState.settledPage.coerceIn(tabKeys.indices)]; if (!((tab == "playlist" && pageTab == "lists") || (tab in listOf("most", "recent") && pageTab == "home"))) tab = pageTab }
+    val tabKeys = remember { listOf("home", "music", "quran", "lists", "settings") }
+    val pagerState = rememberPagerState(pageCount = { tabKeys.size })
+    var detailRoute by remember { mutableStateOf<String?>(null) }
+    val tab by remember(pagerState) { derivedStateOf {
+        val settled = tabKeys[pagerState.settledPage.coerceIn(tabKeys.indices)]
+        detailRoute?.takeIf { tabPageFor(it) == settled } ?: settled
+    } }
+    val pagerScope = rememberCoroutineScope()
+    val tabJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    fun navigateTo(route: String) {
+        tabJob[0]?.cancel()
+        val root = tabPageFor(route)
+        val target = tabKeys.indexOf(root).coerceAtLeast(0)
+        val nested = route.takeIf { it != root }
+        if (pagerState.settledPage == target && !pagerState.isScrollInProgress) {
+            detailRoute = nested
+        } else {
+            detailRoute = null
+            tabJob[0] = pagerScope.launch {
+                if (kotlin.math.abs(target - pagerState.currentPage) > 1 || pagerState.currentPage == target) {
+                    pagerState.scrollToPage(target)
+                } else {
+                    pagerState.animateScrollToPage(target, animationSpec = tween(190))
+                }
+                detailRoute = nested
+            }
+        }
+    }
+    LaunchedEffect(pagerState.settledPage) {
+        val detail = detailRoute
+        if (detail != null && tabPageFor(detail) != tabKeys[pagerState.settledPage]) detailRoute = null
+    }
     val tabBackgrounds = remember { mutableStateMapOf<String, String>().apply { tabKeys.forEach { put(it, prefs.getString("bg_" + it, "") ?: "") } } }
     val tabDim = remember { mutableStateMapOf<String, Float>().apply { tabKeys.forEach { val saved = prefs.getFloat("dim_" + it, 0.68f); put(it, if (saved < 0.55f) 0.68f else saved) } } }
     val tabBlur = remember { mutableStateMapOf<String, Float>().apply { tabKeys.forEach { put(it, prefs.getFloat("blur_" + it, 0f)) } } }
@@ -792,6 +819,22 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         val edit = metadataEdits[t.id]
         if (edit == null) t else t.copy(title = edit.optString("title", t.title), artist = edit.optString("artist", t.artist), albumName = edit.optString("album", t.albumName), customCover = edit.optString("cover").takeIf { it.isNotBlank() }?.let(Uri::parse) ?: t.customCover)
     } }
+    val visibleById = remember(visibleTracks) { visibleTracks.associateBy { it.id } }
+    val musicTracks = remember(visibleTracks) { visibleTracks.filterNot { it.quran } }
+    val quranTracks = remember(visibleTracks) { visibleTracks.filter { it.quran } }
+    val musicFolders = remember(musicTracks) { libraryFolderCounts(musicTracks) }
+    val quranFolders = remember(quranTracks) { libraryFolderCounts(quranTracks) }
+    val musicAvailable = remember(musicTracks, hiddenFoldersMusic) { musicTracks.filterNot { libraryFolder(it) in hiddenFoldersMusic } }
+    val quranAvailable = remember(quranTracks, hiddenFoldersQuran) { quranTracks.filterNot { libraryFolder(it) in hiddenFoldersQuran } }
+    val manualRanks = remember(manual) { firstRanks(manual) }
+    val recentTracks = remember(visibleTracks) { visibleTracks.sortedByDescending { it.added }.take(10) }
+    val popularTracks = remember(visibleTracks, playCounts) { visibleTracks.filter { (playCounts[it.id] ?: 0) > 0 }.sortedByDescending { playCounts[it.id] ?: 0 }.take(10) }
+    val isSharedBackground = backgroundMode in setOf("same", "panoramic", "continuous") && globalBackground.isNotBlank()
+    val isPanoramic = backgroundMode == "panoramic" || backgroundMode == "continuous"
+    val sampledGlobal by produceState<Color?>(null, isSharedBackground, globalBackground, gridCardColorMode) {
+        value = null
+        if (isSharedBackground && gridCardColorMode == "background") value = withContext(Dispatchers.IO) { sampleBackgroundColor(ctx, globalBackground) }
+    }
     val darkMode = when (themeMode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
     val baseTheme = appThemes[themeNo]
     val baseTh = if (darkMode) baseTheme else baseTheme.copy(bg = Color(0xFFF3F5F8), panel = Color.White, second = Color(0xFF596575))
@@ -856,8 +899,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 selected != null -> selected = null
                 expanded -> expanded = false
                 search.isNotBlank() -> search = ""
-                tab == "playlist" -> { tab = "lists"; activeList = "" }
-                tab != "home" -> tab = "home"
+                tab == "playlist" -> { navigateTo("lists"); activeList = "" }
+                tab != "home" -> navigateTo("home")
             }
         }
         AnimatedContent(targetState = expanded && current != null, transitionSpec = { (fadeIn(tween(230)) + scaleIn(initialScale = 0.94f, animationSpec = tween(230))) togetherWith (fadeOut(tween(170)) + scaleOut(targetScale = 0.97f, animationSpec = tween(170))) }, label = "player-expand-collapse") { showFullPlayer ->
@@ -918,61 +961,86 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     NavigationBar(containerColor = th.panel) {
                         NavigationBarItem(selected = false, onClick = { if (playing) toggle(); ctx.startActivity(Intent(ctx, VideoActivity::class.java)) }, icon = { Icon(Icons.Rounded.PlayArrow, null, tint = th.accent) }, label = { Text(tr("الفيديو", "Video"), fontSize = 11.sp) })
                         listOf(Triple("home", Icons.Rounded.Home, tr("الرئيسية", "Home")), Triple("music", Icons.Rounded.MusicNote, tr("الموسيقى", "Music")), Triple("quran", Icons.Rounded.MenuBook, tr("القرآن", "Quran")), Triple("lists", Icons.Rounded.QueueMusic, tr("قوائمي", "Playlists")), Triple("settings", Icons.Rounded.Settings, tr("الإعدادات", "Settings"))).forEach { item ->
-                            NavigationBarItem(selected = tabKeys[pagerState.currentPage.coerceIn(tabKeys.indices)] == item.first, onClick = { tab = item.first }, icon = { AnimatedContent(targetState = tab == item.first, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "nav-icon") { active -> Icon(item.second, null, tint = if (active) th.accent else Color.LightGray) } }, label = { Text(item.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = when (appFontChoice) { "serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace; "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive; "custom" -> customFontFamily ?: androidx.compose.ui.text.font.FontFamily.SansSerif; "condensed" -> androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)); else -> androidx.compose.ui.text.font.FontFamily.SansSerif }) })
+                            val selectedTab = tabKeys[pagerState.currentPage.coerceIn(tabKeys.indices)] == item.first
+                            NavigationBarItem(
+                                selected = selectedTab,
+                                onClick = { navigateTo(item.first) },
+                                icon = { Icon(item.second, null, tint = if (selectedTab) th.accent else Color.LightGray) },
+                                label = { Text(item.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = selectedAppFontFamily) }
+                            )
                         }
                     }
                 }
             }) { pad ->
+                BoxWithConstraints(Modifier.fillMaxSize().padding(pad).clipToBounds().background(th.bg)) {
+                    if (isSharedBackground) {
+                        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                        val bigWidth = maxWidth * tabKeys.size
+                        val model = remember(globalBackground) { Uri.parse(globalBackground) }
+                        AsyncImage(model, null, contentScale = ContentScale.Crop,
+                            modifier = if (isPanoramic) Modifier.align(Alignment.Center).requiredWidth(bigWidth).fillMaxHeight()
+                                .graphicsLayer {
+                                    val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                    translationX = panoramaSlide(size.width / tabKeys.size, tabKeys.size, position, rtl)
+                                    translationY = (panoramaVerticalPosition - 0.5f) * size.height * 0.8f
+                                }.blur(globalBackgroundBlur.dp)
+                            else Modifier.fillMaxSize().blur(globalBackgroundBlur.dp))
+                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = globalBackgroundDim)))
+                    }
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.fillMaxSize().padding(pad),
+                    modifier = Modifier.fillMaxSize(),
                     userScrollEnabled = true,
                     beyondViewportPageCount = 1,
+                    key = { tabKeys[it] },
                     pageSpacing = 0.dp
                 ) { page ->
                     val pageKey = tabKeys[page]
                     val activeTab = when { pageKey == "lists" && tab == "playlist" -> "playlist"; pageKey == "home" && tab in listOf("most", "recent") -> tab; else -> pageKey }
-                    val bg = if (backgroundMode == "same" || backgroundMode == "panoramic" || backgroundMode == "continuous") globalBackground else tabBackgrounds[pageKey].orEmpty()
-                    var sampledGridColor by remember(pageKey) { mutableStateOf<Color?>(null) }
-                    LaunchedEffect(bg) {
-                        sampledGridColor = if (bg.isBlank()) null else withContext(Dispatchers.IO) {
-                            sampleBackgroundColor(ctx, bg)
-                        }
+                    val bg = if (isSharedBackground) "" else if (backgroundMode == "per_tab") tabBackgrounds[pageKey].orEmpty() else ""
+                    val animateHeader by remember(page) { derivedStateOf {
+                        pagerState.settledPage == page && !pagerState.isScrollInProgress
+                    } }
+                    val sampledPerTab by produceState<Color?>(null, bg, gridCardColorMode) {
+                        value = null
+                        if (bg.isNotBlank() && gridCardColorMode == "background") value = withContext(Dispatchers.IO) { sampleBackgroundColor(ctx, bg) }
                     }
                     val gridCardColor = when (gridCardColorMode) {
                         "theme" -> baseTh.panel
                         "custom" -> Color(gridCardCustomColor)
-                        else -> sampledGridColor ?: baseTh.panel
+                        else -> (if (isSharedBackground) sampledGlobal else sampledPerTab) ?: baseTh.panel
                     }
-                    // Each page owns its category data while neighbouring pager pages are composed.
-                    val folderSourceTracks = remember(activeTab, visibleTracks) { if (activeTab == "quran") visibleTracks.filter { it.quran } else visibleTracks.filter { !it.quran } }
-                    val activeFolderCounts = remember(folderSourceTracks) { folderSourceTracks.groupingBy { it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } }.eachCount().toSortedMap() }
-                    val pageBase = remember(activeTab, visibleTracks, lists, activeList, hiddenFoldersMusic, hiddenFoldersQuran) {
-                        val source = when (activeTab) {
-                            "quran" -> visibleTracks.filter { it.quran }
-                            "music" -> visibleTracks.filter { !it.quran }
-                            "playlist" -> lists[activeList].orEmpty().mapNotNull { id -> visibleTracks.firstOrNull { it.id == id } }
-                            else -> visibleTracks.filter { !it.quran }
+                    val activeFolderCounts = if (activeTab == "quran") quranFolders else musicFolders
+                    val pageBase = when (activeTab) {
+                        "quran" -> quranAvailable
+                        "music" -> musicAvailable
+                        "playlist" -> remember(lists, activeList, visibleById) { lists[activeList].orEmpty().mapNotNull(visibleById::get) }
+                        else -> emptyList()
+                    }
+                    val pageFiltered = remember(pageBase, search, favoritesOnly, favoriteIds, quranReciter, activeTab, selectedFolder) {
+                        if (search.isBlank() && !favoritesOnly && (activeTab != "quran" || quranReciter.isBlank()) && selectedFolder.isBlank()) pageBase
+                        else pageBase.filter {
+                            (it.title.contains(search, true) || it.artist.contains(search, true)) && (!favoritesOnly || it.id in favoriteIds) &&
+                                (activeTab != "quran" || quranReciter.isBlank() || it.artist == quranReciter) &&
+                                (selectedFolder.isBlank() || libraryFolder(it) == selectedFolder)
                         }
-                        val hidden = if (activeTab == "quran") hiddenFoldersQuran else hiddenFoldersMusic
-                        if (activeTab == "quran" || activeTab == "music") source.filterNot { it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } in hidden } else source
                     }
-                    val pageFiltered = remember(pageBase, search, favoritesOnly, favoriteIds, quranReciter, activeTab, selectedFolder) { pageBase.filter { (it.title.contains(search, true) || it.artist.contains(search, true)) && (!favoritesOnly || it.id in favoriteIds) && (activeTab != "quran" || quranReciter.isBlank() || it.artist == quranReciter) && (selectedFolder.isBlank() || it.path.substringBeforeLast("/", "").ifBlank { "Unknown folder" } == selectedFolder) } }
-                    val pageShown = remember(pageFiltered, sort, manual, playCounts) { when (sort) {
+                    val sortCounts = if (sort == "popular") playCounts else emptyMap()
+                    val pageShown = remember(pageFiltered, sort, manualRanks, sortCounts) { when (sort) {
                         "name" -> pageFiltered.sortedBy { it.title.lowercase() }
                         "artist" -> pageFiltered.sortedBy { it.artist.lowercase() }
                         "date" -> pageFiltered.sortedByDescending { it.added }
                         "size" -> pageFiltered.sortedByDescending { it.size }
                         "duration" -> pageFiltered.sortedByDescending { it.duration }
-                        "popular" -> pageFiltered.sortedByDescending { playCounts[it.id] ?: 0 }
-                        else -> if (manual.isEmpty()) pageFiltered else pageFiltered.sortedBy { manual.indexOf(it.id).let { n -> if (n < 0) Int.MAX_VALUE else n } }
+                        "popular" -> pageFiltered.sortedByDescending { sortCounts[it.id] ?: 0 }
+                        else -> if (manualRanks.isEmpty()) pageFiltered else pageFiltered.sortedBy { manualRanks[it.id] ?: Int.MAX_VALUE }
                     } }
-                    val usesGlobalBackground = backgroundMode == "same" || backgroundMode == "panoramic" || backgroundMode == "continuous"
-                    val pageBackgroundBlur = if (usesGlobalBackground) globalBackgroundBlur else (tabBlur[pageKey] ?: 0f)
-                    val pageBackgroundDim = if (usesGlobalBackground) globalBackgroundDim else (tabDim[pageKey] ?: 0.68f)
-                    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(th.bg)) {
-                        if (bg.isNotBlank()) AsyncImage(model = Uri.parse(bg), contentDescription = null, contentScale = ContentScale.Crop, modifier = if (backgroundMode == "panoramic" || backgroundMode == "continuous") Modifier.requiredWidth(maxWidth * tabKeys.size).fillMaxHeight().offset(x = (maxWidth * (tabKeys.size - 1) / 2) - (maxWidth * page)).graphicsLayer { translationY = (panoramaVerticalPosition - 0.5f) * size.height * 0.8f }.blur(pageBackgroundBlur.dp) else Modifier.fillMaxSize().blur(pageBackgroundBlur.dp))
-                        Box(Modifier.fillMaxSize().background(if (bg.isBlank()) Color.Transparent else Color.Black.copy(alpha = pageBackgroundDim)))
+                    Box(Modifier.fillMaxSize().clipToBounds().background(if (isSharedBackground) Color.Transparent else th.bg)) {
+                        if (bg.isNotBlank()) {
+                            val model = remember(bg) { Uri.parse(bg) }
+                            AsyncImage(model, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur((tabBlur[pageKey] ?: 0f).dp))
+                            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = tabDim[pageKey] ?: 0.68f)))
+                        }
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
@@ -988,7 +1056,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         }
                         "lists" -> {
                             Column(Modifier.fillMaxSize()) {
-                                GlowingSectionTitle(tr("قوائم التشغيل", "Playlists"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), selectedAppFontFamily)
+                                GlowingSectionTitle(tr("قوائم التشغيل", "Playlists"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), selectedAppFontFamily, animateHeader)
                                 if (lists.isEmpty()) {
                                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -1024,12 +1092,12 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                             gridItems(lists.keys.toList(), key = { it }) { name ->
                                                 Column(
                                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                                        .background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }
+                                                        .background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; navigateTo("playlist") }
                                                         .padding(12.dp),
                                                     horizontalAlignment = Alignment.CenterHorizontally
                                                 ) {
                                                     val coverTracks = remember(lists, visibleTracks, name) {
-                                                        lists[name].orEmpty().mapNotNull { id -> visibleTracks.firstOrNull { it.id == id } }.take(4)
+                                                        lists[name].orEmpty().asSequence().mapNotNull(visibleById::get).take(4).toList()
                                                     }
                                                     Box(
                                                         Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
@@ -1070,9 +1138,9 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     } else {
                                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp, horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                             items(lists.keys.toList(), key = { it }) { name ->
-                                                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; tab = "playlist" }.padding(horizontal = 14.dp, vertical = 13.dp)) {
+                                                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { activeList = name; navigateTo("playlist") }.padding(horizontal = 14.dp, vertical = 13.dp)) {
                                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                    val cover = lists[name].orEmpty().firstNotNullOfOrNull { id -> visibleTracks.firstOrNull { it.id == id } }
+                                                    val cover = lists[name].orEmpty().firstNotNullOfOrNull(visibleById::get)
                                                     if (cover != null) Art(cover, Modifier.size(48.dp), th) else Icon(Icons.Rounded.QueueMusic, null, tint = th.accent)
                                                     Text(name, color = primaryText, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
                                                     Text(lists[name].orEmpty().size.toString(), color = secondaryText)
@@ -1088,87 +1156,32 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             }
                         }
                         "home" -> {
-                            val recent = remember(visibleTracks) { visibleTracks.sortedByDescending { it.added }.take(10) }
-                            val popular = remember(visibleTracks, playCounts) { visibleTracks.sortedByDescending { playCounts[it.id] ?: 0 }.filter { (playCounts[it.id] ?: 0) > 0 }.take(10) }
+                            val recent = recentTracks
+                            val popular = popularTracks
                             val favorites = remember(visibleTracks, favoriteIds) { visibleTracks.filter { it.id in favoriteIds } }
-                            val recentlyPlayed = remember(visibleTracks, recentlyPlayedIds) { recentlyPlayedIds.mapNotNull { id -> visibleTracks.firstOrNull { it.id == id } }.take(10) }
+                            val recentlyPlayed = remember(visibleTracks, recentlyPlayedIds) { recentlyPlayedIds.asSequence().mapNotNull(visibleById::get).take(10).toList() }
                             val smartMix = remember(visibleTracks, playCounts) {
                                 visibleTracks.filter { !it.quran }
                                     .sortedWith(compareByDescending<Track> { playCounts[it.id] ?: 0 }.thenByDescending { it.added })
                                     .take(20)
                             }
-                            val last = visibleTracks.firstOrNull { it.id == prefs.getLong("last_track_id", -1L) }
+                            val last = visibleById[prefs.getLong("last_track_id", -1L)]
                             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                                val brandTransition = rememberInfiniteTransition(label = "brandGlow")
-                                val brandGlow by brandTransition.animateFloat(
-                                    initialValue = 0.35f,
-                                    targetValue = 1f,
-                                    animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse),
-                                    label = "brandGlowAlpha"
-                                )
-                                Box(Modifier.fillMaxWidth().height(184.dp), contentAlignment = Alignment.Center) {
-                                    MiraBrandBackdrop(brandEffect, th, brandGlow, Modifier.fillMaxSize())
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                        Text(
-                                            "MIRA",
-                                            style = androidx.compose.ui.text.TextStyle(
-                                                brush = Brush.linearGradient(listOf(th.accent, th.second, th.accent)),
-                                                shadow = androidx.compose.ui.graphics.Shadow(
-                                                    color = th.accent.copy(alpha = brandGlow * 0.85f),
-                                                    blurRadius = 22f
-                                                )
-                                            ),
-                                            fontSize = 56.sp,
-                                            fontWeight = FontWeight.Black,
-                                            letterSpacing = 0.25.sp
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
-                                        ) {
-                                            Text(
-                                                "مساحتك الصوتية",
-                                                style = androidx.compose.ui.text.TextStyle(
-                                                    brush = Brush.linearGradient(listOf(th.accent, th.second)),
-                                                    shadow = androidx.compose.ui.graphics.Shadow(
-                                                        color = th.accent.copy(alpha = brandGlow * 0.5f),
-                                                        blurRadius = 9f
-                                                    )
-                                                ),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                letterSpacing = 0.1.sp
-                                            )
-                                            Text(
-                                                "by MOKHALAD",
-                                                style = androidx.compose.ui.text.TextStyle(
-                                                    brush = Brush.linearGradient(listOf(th.second, th.accent)),
-                                                    shadow = androidx.compose.ui.graphics.Shadow(
-                                                        color = th.second.copy(alpha = brandGlow * 0.55f),
-                                                        blurRadius = 10f
-                                                    )
-                                                ),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Light,
-                                                letterSpacing = 1.7.sp
-                                            )
-                                        }
-                                    }
-                                }
+                                MiraHomeTitle(brandEffect, th, animateHeader)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("الموسيقى", "Music"), visibleTracks.count { !it.quran }.toString(), Icons.Rounded.MusicNote, visibleTracks.filter { !it.quran }.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { tab = "music" }
-                                    HomeDashboardTile(tr("القرآن", "Quran"), visibleTracks.count { it.quran }.toString(), Icons.Rounded.MenuBook, visibleTracks.filter { it.quran }.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { tab = "quran" }
+                                    HomeDashboardTile(tr("الموسيقى", "Music"), musicTracks.size.toString(), Icons.Rounded.MusicNote, musicTracks.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { navigateTo("music") }
+                                    HomeDashboardTile(tr("القرآن", "Quran"), quranTracks.size.toString(), Icons.Rounded.MenuBook, quranTracks.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { navigateTo("quran") }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { tab = "most" }
-                                    HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { tab = "recent" }
+                                    HomeDashboardTile(tr("الأكثر تشغيلًا", "Most played"), popular.size.toString(), Icons.Rounded.TrendingUp, popular.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { navigateTo("most") }
+                                    HomeDashboardTile(tr("أُضيفت حديثاً", "Recently added"), recent.size.toString(), Icons.Rounded.LibraryAdd, recent.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) { navigateTo("recent") }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     HomeDashboardTile(tr("المفضلة", "Favorites"), favorites.size.toString(), Icons.Rounded.Favorite, favorites.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) {
                                         favoritesOnly = true
-                                        tab = "music"
+                                        navigateTo("music")
                                     }
                                     HomeDashboardTile(tr("مزيجك الذكي", "Smart mix"), smartMix.size.toString(), Icons.Rounded.AutoAwesome, smartMix.take(3), Modifier.weight(1f), th, if (cardTransparencyEnabled) gridCardAlpha else 1f, gridCardColor) {
                                         if (smartMix.isNotEmpty()) play(smartMix.first(), smartMix)
@@ -1200,16 +1213,16 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             }
                         }
                         "most" -> {
-                            val rows = visibleTracks.sortedByDescending { playCounts[it.id] ?: 0 }.filter { (playCounts[it.id] ?: 0) > 0 }.take(10)
+                            val rows = popularTracks
                             Column(Modifier.fillMaxSize()) {
-                                GlowingSectionTitle(tr("الأكثر تشغيلًا", "Most played"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), selectedAppFontFamily)
+                                GlowingSectionTitle(tr("الأكثر تشغيلًا", "Most played"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), selectedAppFontFamily, animateHeader)
                                 TrackLibraryView(rows, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, { _, _ -> }, libraryLayout, artworkShape, selectedTrackIds, null, Modifier.weight(1f).fillMaxWidth(), gridCardColor, if (cardTransparencyEnabled) gridCardAlpha else 1f)
                             }
                         }
                         "recent" -> {
-                            val rows = visibleTracks.sortedByDescending { it.added }.take(10)
+                            val rows = recentTracks
                             Column(Modifier.fillMaxSize()) {
-                                GlowingSectionTitle(tr("أُضيفت حديثاً", "Recently added"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), selectedAppFontFamily)
+                                GlowingSectionTitle(tr("أُضيفت حديثاً", "Recently added"), th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), selectedAppFontFamily, animateHeader)
                                 TrackLibraryView(rows, current, th, { play(it, visibleTracks.filter { q -> q.quran == it.quran }) }, { selected = it }, { _, _ -> }, libraryLayout, artworkShape, selectedTrackIds, null, Modifier.weight(1f).fillMaxWidth(), gridCardColor, if (cardTransparencyEnabled) gridCardAlpha else 1f)
                             }
                         }
@@ -1245,7 +1258,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         ) {
                                 if (activeTab == "music" || activeTab == "quran") {
                                     val sectionTitle = if (activeTab == "quran") tr("القرآن الكريم", "The Holy Quran") else tr("الملفات الموسيقية", "Music Library")
-                                    GlowingSectionTitle(sectionTitle, th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), selectedAppFontFamily)
+                                    GlowingSectionTitle(sectionTitle, th, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), selectedAppFontFamily, animateHeader)
                                     if (activeTab == "quran") {
                                         // Reciter and folder actions are grouped below the search field.
                                     }
@@ -1286,7 +1299,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                     }
                                 }
                                 if (activeTab == "quran") {
-                                    val reciters = pageBase.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+                                    val reciters = remember(pageBase) { pageBase.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
                                     var reciterMenuExpanded by remember { mutableStateOf(false) }
                                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (reciters.size > 1) Box(Modifier.weight(1f)) {
@@ -1313,7 +1326,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                                         }
                                         IconButton(onClick = { folderDialogTab = "quran"; showFoldersDialog = true }) { Icon(Icons.Rounded.FolderSpecial, tr("إدارة المجلدات", "Manage folders"), tint = th.accent) }
                                     }
-                                    val lastQuran = visibleTracks.firstOrNull { it.id == prefs.getLong("last_quran_track_id", -1L) }
+                                    val lastQuran = visibleById[prefs.getLong("last_quran_track_id", -1L)]
                                     if (lastQuran != null) {
                                         Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 5.dp).clip(RoundedCornerShape(15.dp)).background(gridCardColor.copy(alpha = if (cardTransparencyEnabled) gridCardAlpha else 1f)).clickable { play(lastQuran, pageBase) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Art(lastQuran, Modifier.size(46.dp), th)
@@ -1410,6 +1423,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -1813,7 +1827,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             onDismissRequest = { pendingDeletePlaylist = null },
             title = { Text(tr("تأكيد حذف القائمة", "Confirm playlist deletion")) },
             text = { Text(tr("هل تريد حذف قائمة التشغيل «$playlistName»؟ لن يتم حذف الملفات الصوتية من الهاتف.", "Delete playlist '$playlistName'? Audio files on the phone will remain.")) },
-            confirmButton = { TextButton(onClick = { lists = lists - playlistName; putLists(ctx, lists); if (activeList == playlistName) { activeList = ""; tab = "lists" }; pendingDeletePlaylist = null }) { Text(tr("حذف القائمة", "Delete playlist"), color = Color(0xFFFF7777)) } },
+            confirmButton = { TextButton(onClick = { lists = lists - playlistName; putLists(ctx, lists); if (activeList == playlistName) { activeList = ""; navigateTo("lists") }; pendingDeletePlaylist = null }) { Text(tr("حذف القائمة", "Delete playlist"), color = Color(0xFFFF7777)) } },
             dismissButton = { TextButton(onClick = { pendingDeletePlaylist = null }) { Text(tr("إلغاء", "Cancel")) } })
     }
     if (dialog == "delete_tracks") {
@@ -1824,7 +1838,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             confirmButton = { TextButton(onClick = { val targets = deleteTargets; deleteTracks(targets) { success -> if (success) { val removed = targets.map { it.id }.toSet(); lists = lists.mapValues { (_, ids) -> ids.filterNot { it in removed } }; putLists(ctx, lists); selectedTrackIds = selectedTrackIds - removed }; deleteTargets = emptyList(); dialog = "" } }) { Text(tr("حذف نهائياً", "Delete permanently"), color = Color(0xFFFF7777)) } },
             dismissButton = { TextButton(onClick = { dialog = ""; deleteTargets = emptyList() }) { Text(tr("إلغاء", "Cancel")) } })
     }
-    if (dialog == "new" || dialog == "new_from_selection") AlertDialog(containerColor = th.panel, titleContentColor = th.primaryText, textContentColor = th.secondaryText, iconContentColor = th.accent, onDismissRequest = { dialog = "" }, title = { Text(tr("قائمة جديدة", "New playlist"), color = primaryText) }, text = { OutlinedTextField(newName, { newName = it }, label = { Text(tr("اسم القائمة", "Playlist name")) }, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.primaryText, unfocusedTextColor = th.primaryText, focusedBorderColor = th.accent, unfocusedBorderColor = th.secondaryText, focusedLabelColor = th.accent, unfocusedLabelColor = th.secondaryText, cursorColor = th.accent)) }, confirmButton = { TextButton(onClick = { if (newName.isNotBlank()) { val createAndAdd = dialog == "new"; val ids = if (dialog == "new_from_selection") selectedTrackIds.toList() else emptyList(); lists = lists + (newName.trim() to ids); putLists(ctx, lists); activeList = newName.trim(); if (createAndAdd) { tab = "playlist"; addTracksToList = emptySet(); addTrackSearch = ""; addTrackCategory = "music"; addTrackSort = "date" }; selectedTrackIds = emptySet(); selectionMode = false; dialog = if (createAndAdd) "add_tracks_to_list" else "" } else dialog = ""; newName = "" }) { Text(tr("إنشاء", "Create")) } }, dismissButton = { TextButton(onClick = { dialog = ""; selectedTrackIds = emptySet(); selectionMode = false }) { Text(tr("إلغاء", "Cancel")) } })
+    if (dialog == "new" || dialog == "new_from_selection") AlertDialog(containerColor = th.panel, titleContentColor = th.primaryText, textContentColor = th.secondaryText, iconContentColor = th.accent, onDismissRequest = { dialog = "" }, title = { Text(tr("قائمة جديدة", "New playlist"), color = primaryText) }, text = { OutlinedTextField(newName, { newName = it }, label = { Text(tr("اسم القائمة", "Playlist name")) }, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = th.primaryText, unfocusedTextColor = th.primaryText, focusedBorderColor = th.accent, unfocusedBorderColor = th.secondaryText, focusedLabelColor = th.accent, unfocusedLabelColor = th.secondaryText, cursorColor = th.accent)) }, confirmButton = { TextButton(onClick = { if (newName.isNotBlank()) { val createAndAdd = dialog == "new"; val ids = if (dialog == "new_from_selection") selectedTrackIds.toList() else emptyList(); lists = lists + (newName.trim() to ids); putLists(ctx, lists); activeList = newName.trim(); if (createAndAdd) { navigateTo("playlist"); addTracksToList = emptySet(); addTrackSearch = ""; addTrackCategory = "music"; addTrackSort = "date" }; selectedTrackIds = emptySet(); selectionMode = false; dialog = if (createAndAdd) "add_tracks_to_list" else "" } else dialog = ""; newName = "" }) { Text(tr("إنشاء", "Create")) } }, dismissButton = { TextButton(onClick = { dialog = ""; selectedTrackIds = emptySet(); selectionMode = false }) { Text(tr("إلغاء", "Cancel")) } })
     if (dialog == "add") AlertDialog(containerColor = th.panel, titleContentColor = th.primaryText, textContentColor = th.secondaryText, iconContentColor = th.accent, onDismissRequest = { dialog = "" }, title = { Text(tr("إضافة إلى قائمة", "Add to playlist")) }, text = { Column { lists.keys.forEach { n -> TextButton(onClick = { val t = selected; if (t != null) { lists = lists + (n to (lists[n].orEmpty() + t.id).distinct()); putLists(ctx, lists) }; selected = null; dialog = "" }) { Text(n) } } } }, confirmButton = { TextButton(onClick = { dialog = ""; selected = null }) { Text(tr("إغلاق", "Close")) } })
     if (dialog == "bulk_add") {
         AlertDialog(
@@ -2275,11 +2289,71 @@ private fun Art(t: Track, m: Modifier, th: AppTheme, circular: Boolean = false) 
     }
 }
 @Composable
-private fun MiraBrandBackdrop(effect: String, th: AppTheme, glow: Float, modifier: Modifier = Modifier) {
+private fun MiraHomeTitle(brandEffect: String, th: AppTheme, animate: Boolean) {
+    val brandGlow = if (animate && brandEffect != "off") {
+        val t = rememberInfiniteTransition(label = "brandGlow")
+        t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse), label = "brandGlowAlpha").value
+    } else 0.66f
+    Box(Modifier.fillMaxWidth().height(184.dp), contentAlignment = Alignment.Center) {
+        MiraBrandBackdrop(brandEffect, th, brandGlow, Modifier.fillMaxSize(), animate)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(
+                "MIRA",
+                style = androidx.compose.ui.text.TextStyle(
+                    brush = Brush.linearGradient(listOf(th.accent, th.second, th.accent)),
+                    shadow = androidx.compose.ui.graphics.Shadow(
+                        color = th.accent.copy(alpha = brandGlow * 0.85f),
+                        blurRadius = 22f
+                    )
+                ),
+                fontSize = 56.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.25.sp
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text(
+                    "مساحتك الصوتية",
+                    style = androidx.compose.ui.text.TextStyle(
+                        brush = Brush.linearGradient(listOf(th.accent, th.second)),
+                        shadow = androidx.compose.ui.graphics.Shadow(
+                            color = th.accent.copy(alpha = brandGlow * 0.5f),
+                            blurRadius = 9f
+                        )
+                    ),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.1.sp
+                )
+                Text(
+                    "by MOKHALAD",
+                    style = androidx.compose.ui.text.TextStyle(
+                        brush = Brush.linearGradient(listOf(th.second, th.accent)),
+                        shadow = androidx.compose.ui.graphics.Shadow(
+                            color = th.second.copy(alpha = brandGlow * 0.55f),
+                            blurRadius = 10f
+                        )
+                    ),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 1.7.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiraBrandBackdrop(effect: String, th: AppTheme, glow: Float, modifier: Modifier = Modifier, animate: Boolean = true) {
     if (effect == "off") return
-    val transition = rememberInfiniteTransition(label = "mira-backdrop")
-    val phase by transition.animateFloat(0f, 6.28318f, infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart), label = "mira-phase")
+    val phaseState = if (animate) {
+        val t = rememberInfiniteTransition(label = "mira-backdrop")
+        t.animateFloat(0f, 6.28318f, infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart), label = "mira-phase")
+    } else null
     Canvas(modifier) {
+        val phase = phaseState?.value ?: 0f
         if (effect == "waves" || effect == "aurora") for (wave in 0..3) {
             val path = androidx.compose.ui.graphics.Path()
             for (x in 0..size.width.toInt() step 5) {
