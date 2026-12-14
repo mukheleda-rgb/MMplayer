@@ -1,0 +1,71 @@
+name: MMplayer side-by-side Preview
+on:
+  push:
+    branches: [preview/video-229]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test and build optimized Preview
+        run: gradle -PmmPreview=true :app:testReleaseUnitTest :app:assembleRelease
+      - name: Download the unmodified standard APK for coexistence check
+        uses: actions/download-artifact@v4
+        with:
+          name: MMplayer-release-apk
+          path: standard-apk
+          run-id: 49274733925
+          github-token: ${{ github.token }}
+      - name: Configure official Android command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools emulator system-images;android-35;default;x86_64"
+      - name: Start Android 35 emulator
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/pager-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force -n pagerTest -k "system-images;android-35;default;x86_64" -p "$ANDROID_AVD_HOME/pagerTest.avd"
+          test -s "$ANDROID_AVD_HOME/pagerTest.avd/config.ini"
+          if ! test -s "$ANDROID_AVD_HOME/pagerTest.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/pagerTest.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/pagerTest.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx pagerTest
+          nohup "$ANDROID_HOME/emulator/emulator" -avd pagerTest -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072 >/tmp/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device || { cat /tmp/emulator.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done' || { cat /tmp/emulator.log; exit 1; }
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell wm size 1080x1920
+          adb shell wm density 420
+          adb shell settings put system screen_off_timeout 1800000
+      - name: Verify both APKs install without replacing each other
+        run: |
+          adb install --no-streaming standard-apk/app-release.apk
+          adb install --no-streaming app/build/outputs/apk/release/app-release.apk
+          adb shell pm path com.mmplayer.music | grep -q '^package:'
+          adb shell pm path com.mmplayer.music.preview | grep -q '^package:'
+          adb shell am start -W -n com.mmplayer.music.preview/com.mmplayer.music.MainActivity | tee preview-launch.txt
+          grep -q 'Status: ok' preview-launch.txt
+      - name: Upload verified preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: MMplayer-preview-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

@@ -3,15 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val previewBuild = providers.gradleProperty("mmPreview").orNull == "true"
+
 android {
     namespace = "com.mmplayer.music"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.mmplayer.music"
+        applicationId = if (previewBuild) "com.mmplayer.music.preview" else "com.mmplayer.music"
+        manifestPlaceholders["appLabel"] = if (previewBuild) "MMplayer Preview" else "MIRA"
         minSdk = 26
         targetSdk = 35
         versionCode = 8
-        versionName = "0.2.6"
+        versionName = if (previewBuild) "0.2.6-preview" else "0.2.6"
     }
     buildTypes {
         release {
