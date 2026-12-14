@@ -59,6 +59,7 @@ import kotlin.math.roundToInt
 class VideoActivity : ComponentActivity() {
     private var engine:ExoPlayer?=null
     private var export:Transformer?=null
+    private var savePlaybackPosition: (() -> Unit)? = null
     private val work=mutableSetOf<File>()
     private fun temporary(ext:String)=File(cacheDir,"mira-edit-${UUID.randomUUID()}.$ext").also{work.add(it)}
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -98,6 +99,8 @@ class VideoActivity : ComponentActivity() {
         var status by remember{mutableStateOf("")}
         val hud = remember { mutableStateOf<VideoHud?>(null) }
         val draggingVideo = remember { mutableStateOf(false) }
+        val resumePrefs = remember { getSharedPreferences("video_resume", 0) }
+        var pendingResume by remember { mutableStateOf<Long?>(null) }
         val orientationPrefs = remember { getSharedPreferences("video_orientation", 0) }
         val orientationKey = remember(source) { source?.let { videoOrientationKey(it.toString()) } }
         var orientation by remember(orientationKey) {
@@ -119,19 +122,42 @@ class VideoActivity : ComponentActivity() {
         var ready by remember{mutableStateOf<Pair<File,EditFormat>?>(null)}
         var format by remember{mutableStateOf(EditFormat.MP4)}
         val audio=getSystemService(AUDIO_SERVICE) as AudioManager
-        val sourceAudio=remember(source){runCatching{source?.let{contentResolver.getType(it)}?.startsWith("audio/")==true}.getOrDefault(false)} ||
-            (tracks.containsType(C.TRACK_TYPE_AUDIO)&&!tracks.containsType(C.TRACK_TYPE_VIDEO))
+        fun isAudio(uri:Uri) = runCatching { contentResolver.getType(uri)?.startsWith("audio/") == true }.getOrDefault(false)
+        val sourceAudio = remember(source) { source?.let(::isAudio) == true } ||
+            (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.containsType(C.TRACK_TYPE_VIDEO))
+        fun clearResume(uri:Uri) {
+            val key = videoOrientationKey(uri.toString())
+            if (resumePrefs.contains(key)) resumePrefs.edit().remove(key).apply()
+        }
+        fun saveResume() {
+            val uri = p.currentMediaItem?.localConfiguration?.uri ?: return
+            if (uri != source || pendingResume != null || library || editing || sourceAudio) return
+            val next = videoResumePosition(p.currentPosition, p.duration) ?: return
+            val key = videoOrientationKey(uri.toString())
+            if (next == 0L) clearResume(uri)
+            else if (resumePrefs.getLong(key, 0L) != next) resumePrefs.edit().putLong(key, next).apply()
+        }
+        SideEffect { savePlaybackPosition = ::saveResume }
+        fun leavePlayback() {
+            saveResume()
+            library = true
+            pendingResume = null
+            p.pause()
+            full = false
+        }
         fun setSource(uri:Uri){
             source=uri;append=emptyList();start=0f;end=1f;duration=0L;position=0L
             previewEnd=-1L;error="";status="";tracks=Tracks.EMPTY;hud.value=null
             format=if(runCatching{contentResolver.getType(uri)?.startsWith("audio/")==true}.getOrDefault(false))EditFormat.AAC else EditFormat.MP4
         }
         fun load(uri:Uri,queue:List<Uri> = listOf(uri),index:Int=0){
-            p.pause();p.stop();p.clearMediaItems()
+            saveResume();p.pause();p.stop();p.clearMediaItems()
             setSource(uri);library=false
+            pendingResume = if (editing || isAudio(uri)) null else
+                resumePrefs.getLong(videoOrientationKey(uri.toString()), 0L).takeIf { it > 0L }
             p.trackSelectionParameters=p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).build()
             p.setMediaItems(queue.map{MediaItem.fromUri(it)},index,0L);p.prepare()
-            if(!editing)p.play()
+            if(!editing&&pendingResume==null)p.play()
         }
         fun remove(file:File?){file?.let{it.delete();work.remove(it)}}
         fun halt(){
@@ -223,7 +249,20 @@ class VideoActivity : ComponentActivity() {
         LaunchedEffect(Unit){initial?.let{load(it)}}
         DisposableEffect(p){
             val listener=object:Player.Listener{
-                override fun onIsPlayingChanged(isPlaying:Boolean){playing=isPlaying}
+                override fun onIsPlayingChanged(isPlaying:Boolean){
+                    playing=isPlaying
+                    if(!isPlaying) savePlaybackPosition?.invoke()
+                }
+                override fun onPlaybackStateChanged(state:Int){
+                    if(state==Player.STATE_ENDED&&!editing&&!library&&pendingResume==null){
+                        p.currentMediaItem?.localConfiguration?.uri?.let(::clearResume)
+                    }
+                }
+                override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo,newPosition: Player.PositionInfo, reason: Int) {
+                    if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && !editing && !library) {
+                        oldPosition.mediaItem?.localConfiguration?.uri?.let(::clearResume)
+                    }
+                }
                 override fun onTracksChanged(value:Tracks){tracks=value}
                 override fun onMediaItemTransition(item:MediaItem?,reason:Int){
                     val next=item?.localConfiguration?.uri
@@ -250,6 +289,12 @@ class VideoActivity : ComponentActivity() {
                 delay(if(previewEnd>=0)75 else 250)
             }while(source!=null)
         }
+        LaunchedEffect(playing,source) {
+            if (playing) while (true) {
+                delay(5_000)
+                savePlaybackPosition?.invoke()
+            }
+        }
         val rotatingVideo = source != null && !sourceAudio && !library && !editing
         LaunchedEffect(rotatingVideo, orientation) {
             val desired = if (!rotatingVideo) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else when (orientation) {
@@ -272,7 +317,7 @@ class VideoActivity : ComponentActivity() {
                 locked->{locked=false;controls=true}
                 full->full=false
                 editing->editing=false
-                !library->{p.pause();library=true}
+                !library->leavePlayback()
             }
         }
         val floatingPlayback = !library && !editing && source != null
@@ -281,13 +326,14 @@ class VideoActivity : ComponentActivity() {
             Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
                 VideoIconButton(if(library)Icons.Rounded.ArrowBack else Icons.Rounded.VideoLibrary,
                     if(library)tr("رجوع","Back")else tr("المكتبة","Library"),enabled=!busy&&!saving){
-                    if(library)finish()else{p.pause();library=true;full=false}
+                    if(library)finish()else leavePlayback()
                 }
                 VideoIconButton(Icons.Rounded.FolderOpen,tr("فتح ملف","Open file"),enabled=!busy&&!saving){
                     picker.launch(arrayOf("video/*","audio/*"))
                 }
                 VideoIconButton(if(editing)Icons.Rounded.PlayCircleFilled else Icons.Rounded.Edit,
                     if(editing)tr("المشغل","Player")else tr("التحرير","Editor"),enabled=!busy&&!saving){
+                    if(!editing)saveResume()
                     editing=!editing;full=false
                     if(editing){p.pause();library=false;if(source==null)picker.launch(arrayOf("video/*","audio/*"))}
                 }
@@ -311,10 +357,10 @@ class VideoActivity : ComponentActivity() {
                         }
                     }
                     VideoIconButton(Icons.Rounded.SkipPrevious,tr("السابق","Previous"),enabled=p.currentMediaItemIndex>0&&!busy){
-                        p.seekTo(p.currentMediaItemIndex-1,0L)
+                        saveResume();p.seekTo(p.currentMediaItemIndex-1,0L)
                     }
                     VideoIconButton(Icons.Rounded.SkipNext,tr("التالي","Next"),enabled=p.currentMediaItemIndex<p.mediaItemCount-1&&!busy){
-                        p.seekTo(p.currentMediaItemIndex+1,0L)
+                        saveResume();p.seekTo(p.currentMediaItemIndex+1,0L)
                     }
                     VideoIconButton(Icons.Rounded.Replay10,tr("رجوع 10 ثوانٍ","Back 10 seconds"),enabled=duration>0&&!busy){
                         p.seekTo((p.currentPosition-10_000).coerceAtLeast(0));position=p.currentPosition
@@ -489,6 +535,25 @@ class VideoActivity : ComponentActivity() {
                 }
             }
         }
+        pendingResume?.let { saved ->
+            AlertDialog(
+                onDismissRequest = ::leavePlayback,
+                title = { Text(tr("استكمال الفيديو؟", "Resume video?")) },
+                text = { Text(tr("آخر نقطة: ", "Last position: ") + mediaTime(saved)) },
+                confirmButton = { TextButton(onClick = {
+                    val target = if (p.duration > 0) saved.coerceAtMost((p.duration - 1_000L).coerceAtLeast(0L)) else saved
+                    pendingResume = null
+                    p.seekTo(target)
+                    p.play()
+                }) { Text(tr("استكمال", "Resume")) } },
+                dismissButton = { TextButton(onClick = {
+                    source?.let(::clearResume)
+                    pendingResume = null
+                    p.seekTo(0L)
+                    p.play()
+                }) { Text(tr("البدء من جديد", "Start over")) } }
+            )
+        }
         if(trackMenu!=0){
             val kind=trackMenu
             val choices=tracks.groups.filter{it.type==kind}
@@ -514,10 +579,10 @@ class VideoActivity : ComponentActivity() {
     private fun mediaName(uri:Uri):String=runCatching{
         contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}
     }.getOrNull()?:uri.lastPathSegment.orEmpty()
-    override fun onStop(){engine?.pause();super.onStop()}
+    override fun onStop(){savePlaybackPosition?.invoke();engine?.pause();super.onStop()}
     override fun onDestroy(){
         export?.cancel();export=null
-        engine?.release();engine=null
+        savePlaybackPosition=null;engine?.release();engine=null
         work.forEach{it.delete()};work.clear()
         super.onDestroy()
     }
