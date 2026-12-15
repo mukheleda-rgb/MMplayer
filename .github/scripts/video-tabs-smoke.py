@@ -190,17 +190,24 @@ def onscreen(doc, text):
                and b[0] < b[2] and b[1] < b[3] for n in doc.iter("node"))
 
 def assert_collapsing_header(layout_command):
-    wait_for("Mira Video", "فتح ملف", "تحديث", layout_command, "ScrollQA-00.mp4")
+    doc = wait_for("Mira Video", "فتح ملف", "تحديث", layout_command)
+    # Sort changes keep the same anchored row; move to the beginning explicitly.
+    for _ in range(12):
+        if onscreen(doc, "ScrollQA-00.mp4"):
+            break
+        adb("shell", "input", "swipe", 525, 650, 525, 1500, 300)
+        doc = snapshot()
+    assert onscreen(doc, "ScrollQA-00.mp4"), "The first synthetic row was not visible after seeking to the top"
     for _ in range(3):
         adb("shell", "input", "swipe", 525, 1470, 525, 435, 480)
     hidden = snapshot()
     for control in ("Mira Video", "تحديث", "فتح ملف", "تحرير ملف", search):
         assert not onscreen(hidden, control), f"{layout_command}: {control} stayed visible"
     assert not onscreen(hidden, "ScrollQA-00.mp4"), "The library did not move beyond its first item"
-    adb("shell", "input", "swipe", 525, 770, 525, 1020, 320)
+    adb("shell", "input", "swipe", 525, 770, 525, 1065, 415)
     partial = snapshot()
     assert onscreen(partial, "تحديث"), f"{layout_command}: a short reverse swipe did not reveal commands"
-    adb("shell", "input", "swipe", 525, 770, 525, 1080, 370)
+    adb("shell", "input", "swipe", 525, 770, 525, 1120, 430)
     revealed = wait_for("Mira Video", "فتح ملف", "تحرير ملف", "تحديث", search, layout_command)
     assert not onscreen(revealed, "ScrollQA-00.mp4"), "The reveal required scrolling back to the top"
     return revealed
