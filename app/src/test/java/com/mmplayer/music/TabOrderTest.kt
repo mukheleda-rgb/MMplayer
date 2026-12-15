@@ -21,4 +21,17 @@ class TabOrderTest {
         assertEquals(moved, readTabOrder(moved.joinToString(",")))
         assertEquals(moved, moveTab(moved, 0, -1))
     }
+    @Test fun verticalDragMovesAfterHalfRowInEitherDirection() {
+        assertEquals(3, dragTabTarget(3, -23f, 48f, 6))
+        assertEquals(2, dragTabTarget(3, -24f, 48f, 6))
+        assertEquals(4, dragTabTarget(3, 24f, 48f, 6))
+        assertEquals(1, dragTabTarget(3, -101f, 48f, 6))
+    }
+
+    @Test fun draggingNeverMovesOutsideTheTabs() {
+        assertEquals(0, dragTabTarget(3, -10_000f, 48f, 6))
+        assertEquals(5, dragTabTarget(3, 10_000f, 48f, 6))
+        assertEquals(3, dragTabTarget(3, Float.NaN, 48f, 6))
+        assertEquals(-1, dragTabTarget(-1, 0f, 48f, 6))
+    }
 }

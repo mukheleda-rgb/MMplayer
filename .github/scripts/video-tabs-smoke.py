@@ -4,7 +4,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.mmplayer.music.preview.tabs"
+PACKAGE = "com.mmplayer.music.preview.drag"
 ACTIVITY = PACKAGE + "/com.mmplayer.music.MainActivity"
 
 
@@ -62,9 +62,13 @@ doc = wait_for("Mira Video", "فتح ملف", "تحرير ملف")
 tap(doc, "الإعدادات")
 doc = wait_for("ترتيب التبويبات")
 tap(doc, "ترتيب التبويبات")
-doc = wait_for("تقديم الفيديو", "تم")
-tap(doc, "تقديم الفيديو")
-doc = wait_for("تقديم الفيديو", "تم")
+doc = wait_for("اسحب الفيديو", "اسحب قوائمي", "تم")
+x, y = target(doc, "اسحب الفيديو")
+_, destination_y = target(doc, "اسحب قوائمي")
+assert destination_y < y, "Video should initially be below Playlists"
+adb("shell", "input", "swipe", x, y, x, destination_y - 12, 650)
+doc = wait_for("اسحب الفيديو", "اسحب قوائمي", "تم")
+assert target(doc, "اسحب الفيديو")[1] < target(doc, "اسحب قوائمي")[1], "Drop did not reorder the settings rows"
 tap(doc, "تم")
 doc = wait_for("ترتيب التبويبات", "الفيديو", "قوائمي", "القرآن")
 video_x, _ = target(doc, "الفيديو")

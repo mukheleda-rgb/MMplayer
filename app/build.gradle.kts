@@ -9,12 +9,12 @@ android {
     namespace = "com.mmplayer.music"
     compileSdk = 35
     defaultConfig {
-        applicationId = if (videoTabsPreview) "com.mmplayer.music.preview.tabs" else "com.mmplayer.music"
-        manifestPlaceholders["appLabel"] = if (videoTabsPreview) "MMplayer Tabs Preview" else "MIRA"
+        applicationId = if (videoTabsPreview) "com.mmplayer.music.preview.drag" else "com.mmplayer.music"
+        manifestPlaceholders["appLabel"] = if (videoTabsPreview) "MMplayer Drag Preview" else "MIRA"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = if (videoTabsPreview) "0.2.7-preview" else "0.2.7"
+        versionCode = 10
+        versionName = if (videoTabsPreview) "0.2.8-preview" else "0.2.8"
     }
     buildTypes {
         release {

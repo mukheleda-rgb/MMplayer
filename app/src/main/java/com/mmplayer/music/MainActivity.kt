@@ -1329,19 +1329,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             }
                         }
                         "navigation" -> {
-                            Text(tr("الترتيب نفسه يطبّق على الشريط والسحب بين التبويبات.", "The bar and swipe gestures follow the same order."), color = secondaryText)
-                            tabKeys.forEachIndexed { index, key ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    val label = tabLabel(key)
-                                    Text("${index + 1}. $label", color = primaryText, modifier = Modifier.weight(1f))
-                                    IconButton(enabled = index > 0, onClick = { reorderTabs(moveTab(tabKeys, index, index - 1)) }) {
-                                        Icon(Icons.Rounded.KeyboardArrowUp, tr("تقديم $label", "Move $label earlier"))
-                                    }
-                                    IconButton(enabled = index < tabKeys.lastIndex, onClick = { reorderTabs(moveTab(tabKeys, index, index + 1)) }) {
-                                        Icon(Icons.Rounded.KeyboardArrowDown, tr("تأخير $label", "Move $label later"))
-                                    }
-                                }
-                            }
+                            Text(tr("اسحب مقبض التبويب للأعلى أو للأسفل ثم اتركه في المكان المطلوب.", "Drag a tab by its handle and drop it where you want."), color = secondaryText)
+                            TabReorderControls(tabKeys, th, ar, ::tabLabel, ::reorderTabs)
                             TextButton(enabled = tabKeys != defaultTabOrder, onClick = { reorderTabs(defaultTabOrder) }) {
                                 Text(tr("استعادة الترتيب الافتراضي", "Reset tab order"))
                             }
