@@ -4,7 +4,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.mmplayer.music.preview.library"
+PACKAGE = "com.mmplayer.music.preview.toolbar"
 ACTIVITY = PACKAGE + "/com.mmplayer.music.MainActivity"
 
 
@@ -93,6 +93,25 @@ def fixture_card():
         time.sleep(1)
     raise AssertionError("Synthetic MediaStore video is not visible")
 
+
+search = "بحث في الفيديوهات"
+second_row = ("عرض قائمة", "الترتيب: الأحدث", "المجلدات: الكل", "تحديث",
+              "تحديد الفيديوهات", "المفضلة وقوائم الفيديو")
+doc = wait_for("Mira Video", "فتح ملف", "تحرير ملف", search, *second_row)
+row_y = target(doc, "تحديث")[1]
+assert all(abs(target(doc, control)[1] - row_y) < 12 for control in second_row), "Video controls split across rows"
+first_y = target(doc, "فتح ملف")[1]
+search_y = target(doc, search)[1]
+assert abs(first_y - target(doc, "تحرير ملف")[1]) < 12
+assert abs(first_y - search_y) < (row_y - first_y) / 2, "Search is not next to the file controls"
+assert first_y < row_y
+tap(doc, search)
+miss = "ZZToolbarSmokeMiss"
+adb("shell", "input", "text", miss)
+wait_for("لا توجد فيديوهات مطابقة")
+adb("shell", "input", "keyevent", *([67] * len(miss)))
+adb("shell", "input", "keyevent", 4)
+print("Toolbar row alignment and search filtering passed")
 
 x, y = fixture_card()
 adb("shell", "input", "swipe", x, y, x, y, 850)

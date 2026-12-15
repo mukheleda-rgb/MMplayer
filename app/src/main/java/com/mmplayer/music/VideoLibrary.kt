@@ -226,7 +226,20 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { actions() }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    actions()
+                    if (granted) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            label = { Text(tr("بحث في الفيديوهات", "Search videos"), maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            modifier = Modifier.weight(1f).padding(start = 4.dp),
+                        )
+                    }
+                }
                 if (!granted) Text(tr("اسمح بعرض فيديوهات جهازك أو افتح ملفاً من الأعلى.",
                     "Allow access to your video library or open a file above."))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -279,10 +292,6 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
                         IconButton(onClick = { granted = canRead(); refresh++ }) {
                             Icon(Icons.Rounded.Refresh, tr("تحديث", "Refresh"))
                         }
-                    }
-                }
-                if (granted) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { if (selectionMode) cancelSelection() else selectionMode = true }) {
                             Icon(if (selectionMode) Icons.Rounded.Close else Icons.Rounded.Checklist,
                                 if (selectionMode) tr("إلغاء التحديد", "Cancel selection")
@@ -305,9 +314,11 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
                                 }
                             }
                         }
-                        if (activePlaylist != null || favoriteOnly)
-                            Text(activePlaylist ?: tr("المفضلة", "Favorites"), style = MaterialTheme.typography.labelMedium)
                     }
+                }
+                if (granted) {
+                    if (activePlaylist != null || favoriteOnly)
+                        Text(activePlaylist ?: tr("المفضلة", "Favorites"), style = MaterialTheme.typography.labelMedium)
                     if (selectionMode) {
                         val shown = remember(filtered) { filtered.map { it.uri.toString() }.toSet() }
                         val all = shown.isNotEmpty() && selectedSet.containsAll(shown)
@@ -343,10 +354,6 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
                             }
                         }
                     }
-                    OutlinedTextField(query, { query = it }, singleLine = true,
-                        label = { Text(tr("بحث في الفيديوهات", "Search videos")) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        modifier = Modifier.fillMaxWidth())
                     when {
                         result == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                         result?.isFailure == true -> Text(tr("تعذر قراءة المكتبة", "Unable to read library"))

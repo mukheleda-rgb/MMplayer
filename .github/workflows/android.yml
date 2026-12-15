@@ -90,7 +90,7 @@ jobs:
           adb install --no-streaming standard-apk/app-release.apk
           adb install --no-streaming -g preview-apk/app-release.apk
           adb shell pm path com.mmplayer.music | grep -q '^package:'
-          adb shell pm path com.mmplayer.music.preview.library | grep -q '^package:'
+          adb shell pm path com.mmplayer.music.preview.toolbar | grep -q '^package:'
           base64 -d .github/scripts/video-library-fixture.mp4.b64 > /tmp/mmplayer-qa.mp4
           adb shell mkdir -p /sdcard/Movies/MiraSmoke
           adb push /tmp/mmplayer-qa.mp4 /sdcard/Movies/MiraSmoke/MMplayer-QA.mp4
