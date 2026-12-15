@@ -1,0 +1,80 @@
+"""Smoke-test the installed video tabs Preview from its launcher using uiautomator."""
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "com.mmplayer.music.preview.tabs"
+ACTIVITY = PACKAGE + "/com.mmplayer.music.MainActivity"
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *map(str, args)], text=True, timeout=25)
+
+
+def snapshot():
+    adb("shell", "uiautomator", "dump", "/sdcard/mm-tabs-window.xml")
+    return ET.fromstring(adb("shell", "cat", "/sdcard/mm-tabs-window.xml"))
+
+
+def matches(node, value):
+    return value in (node.get("text"), node.get("content-desc"))
+
+
+def wait_for(*values):
+    for _ in range(14):
+        try:
+            doc = snapshot()
+            if all(any(matches(n, v) for n in doc.iter("node")) for v in values):
+                return doc
+        except (ET.ParseError, subprocess.SubprocessError):
+            pass
+        time.sleep(1)
+    raise AssertionError("Missing " + repr(values))
+
+
+def center(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def target(doc, text):
+    return max((center(n) for n in doc.iter("node") if matches(n, text)), key=lambda pt: pt[1])
+
+
+def tap(doc, value):
+    adb("shell", "input", "tap", *target(doc, value))
+
+
+def swipe_towards(doc, current_key, next_key):
+    cur_x, _ = target(doc, current_key)
+    next_x, _ = target(doc, next_key)
+    left, right = (840, 240) if next_x > cur_x else (240, 840)
+    adb("shell", "input", "swipe", left, 1020, right, 1020, 350)
+
+
+assert "Status: ok" in adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+doc = wait_for("الفيديو", "الإعدادات", "قوائمي")
+tap(doc, "قوائمي")
+doc = wait_for("قوائم التشغيل", "الفيديو")
+swipe_towards(doc, "قوائمي", "الفيديو")
+doc = wait_for("Mira Video", "فتح ملف", "تحرير ملف")
+tap(doc, "الإعدادات")
+doc = wait_for("ترتيب التبويبات")
+tap(doc, "ترتيب التبويبات")
+doc = wait_for("تقديم الفيديو", "تم")
+tap(doc, "تقديم الفيديو")
+doc = wait_for("تقديم الفيديو", "تم")
+tap(doc, "تم")
+doc = wait_for("ترتيب التبويبات", "الفيديو", "قوائمي", "القرآن")
+video_x, _ = target(doc, "الفيديو")
+assert min(target(doc, "القرآن")[0], target(doc, "قوائمي")[0]) < video_x < max(
+    target(doc, "القرآن")[0], target(doc, "قوائمي")[0]
+)
+adb("shell", "am", "force-stop", PACKAGE)
+assert "Status: ok" in adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+doc = wait_for("قوائمي", "القرآن", "الفيديو")
+assert target(doc, "الفيديو")[0] == video_x, "Video order did not survive restart"
+tap(doc, "الفيديو")
+wait_for("Mira Video", "فتح ملف", "تحرير ملف")
+print("Preview startup, horizontal swipe to Video, icon actions, tab order and restart passed")

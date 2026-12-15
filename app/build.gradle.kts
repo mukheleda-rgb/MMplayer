@@ -3,15 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val videoTabsPreview = providers.gradleProperty("mmVideoTabsPreview").orNull == "true"
+
 android {
     namespace = "com.mmplayer.music"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.mmplayer.music"
+        applicationId = if (videoTabsPreview) "com.mmplayer.music.preview.tabs" else "com.mmplayer.music"
+        manifestPlaceholders["appLabel"] = if (videoTabsPreview) "MMplayer Tabs Preview" else "MIRA"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.2.6"
+        versionCode = 9
+        versionName = if (videoTabsPreview) "0.2.7-preview" else "0.2.7"
     }
     buildTypes {
         release {

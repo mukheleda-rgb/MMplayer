@@ -37,3 +37,70 @@ jobs:
           name: MMplayer-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Build separate video-tabs Preview APK
+        run: gradle -PmmVideoTabsPreview=true :app:assembleRelease
+      - name: Upload separate video-tabs Preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MMplayer-video-tabs-preview-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+  video-tabs-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MMplayer-video-tabs-preview-apk
+          path: preview-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: MMplayer-release-apk
+          path: standard-apk
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools emulator system-images;android-35;default;x86_64"
+      - name: Start Android 35 emulator
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/mm-tabs"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force -n mmVideoTabs -k "system-images;android-35;default;x86_64" -p "$ANDROID_AVD_HOME/mmVideoTabs.avd"
+          if ! test -s "$ANDROID_AVD_HOME/mmVideoTabs.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/mmVideoTabs.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/mmVideoTabs.ini"
+          fi
+          nohup "$ANDROID_HOME/emulator/emulator" -avd mmVideoTabs -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072 >/tmp/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device || { cat /tmp/emulator.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done' || { cat /tmp/emulator.log; exit 1; }
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm size 1080x1920
+          adb shell wm density 420
+          adb shell settings put system screen_off_timeout 1800000
+      - name: Verify video tab, swipe and persisted order on the optimized Preview
+        run: |
+          adb install --no-streaming standard-apk/app-release.apk
+          adb install --no-streaming -g preview-apk/app-release.apk
+          adb shell pm path com.mmplayer.music | grep -q '^package:'
+          adb shell pm path com.mmplayer.music.preview.tabs | grep -q '^package:'
+          python3 .github/scripts/video-tabs-smoke.py
+      - name: Collect smoke-test diagnostics
+        if: failure()
+        run: |
+          mkdir -p smoke-diagnostics
+          adb shell uiautomator dump /sdcard/failed.xml && adb pull /sdcard/failed.xml smoke-diagnostics/ || true
+          adb logcat -d > smoke-diagnostics/logcat.txt || true
+          adb exec-out screencap -p > smoke-diagnostics/screenshot.png || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: MMplayer-video-tabs-diagnostics
+          path: smoke-diagnostics

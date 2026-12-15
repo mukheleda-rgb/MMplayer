@@ -21,4 +21,21 @@ class VideoResumeTest {
         assertEquals(0L, videoResumePosition(44_000L, 45_000L))
         assertEquals(0L, videoResumePosition(45_000L, 45_000L))
     }
+
+    @Test fun libraryProgressUsesResumeCheckpointAndClampsToDuration() {
+        assertEquals(.25f, videoWatchedFraction(10_000L, 40_000L) ?: -1f, .001f)
+        assertEquals(1f, videoWatchedFraction(43_000L, 40_000L) ?: -1f, .001f)
+        assertNull(videoWatchedFraction(10_000L, 0L))
+        assertNull(videoWatchedFraction(0L, 40_000L))
+    }
+
+    @Test fun completedVideoShowsFullProgressWithoutAResumePoint() {
+        assertEquals(1f, videoWatchedFraction(VIDEO_COMPLETED, 40_000L) ?: -1f, .001f)
+        assertEquals(true, VIDEO_COMPLETED <= 0L)
+    }
+
+    @Test fun libraryAndPlayerRetainExistingUriKey() {
+        val uri = "content://media/external/video/media/42"
+        assertEquals(videoOrientationKey(uri), videoResumeKey(uri))
+    }
 }

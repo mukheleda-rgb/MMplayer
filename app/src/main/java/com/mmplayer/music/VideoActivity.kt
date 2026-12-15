@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -67,8 +69,12 @@ class VideoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window,false)
-        val ar=getSharedPreferences("mmplayer",0).getString("lang","ar")!="en"
+        val prefs=getSharedPreferences("mmplayer",0)
+        val ar=prefs.getString("lang","ar")!="en"
+        val themeMode=prefs.getString("theme_mode","dark")
         val autoEdit=intent.getBooleanExtra("edit",false)
+        val fromVideoTab = intent.getBooleanExtra(VIDEO_FROM_TAB, false)
+        val initialQueue = intent.data?.let { TabVideoQueue.resolve(intent.getLongExtra(VIDEO_QUEUE_TOKEN, 0L), it) }
         val player=ExoPlayer.Builder(this).build().apply{
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),true)
             setHandleAudioBecomingNoisy(true)
@@ -76,12 +82,21 @@ class VideoActivity : ComponentActivity() {
         engine=player
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides if(ar)LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                MaterialTheme(colorScheme=darkColorScheme()){Workspace(player,ar,intent.data,autoEdit)}
+                val darkTitle = when (themeMode) {
+                    "light" -> false
+                    "system" -> isSystemInDarkTheme()
+                    else -> true
+                }
+                MaterialTheme(colorScheme=darkColorScheme()) {
+                    val titleBackground = if (darkTitle) MaterialTheme.colorScheme.surface else lightColorScheme().surface
+                    Workspace(player,ar,intent.data,autoEdit,titleBackground,fromVideoTab,initialQueue)
+                }
             }
         }
     }
 
-    @Composable private fun Workspace(p:ExoPlayer,ar:Boolean,initial:Uri?,autoEdit:Boolean) {
+    @Composable private fun Workspace(p:ExoPlayer,ar:Boolean,initial:Uri?,autoEdit:Boolean,titleBackground:Color,
+        fromVideoTab:Boolean,initialQueue:TabVideoQueue.Entry?) {
         fun tr(a:String,e:String)=if(ar)a else e
         val scope=rememberCoroutineScope()
         val libraryState=rememberSaveableStateHolder()
@@ -102,7 +117,7 @@ class VideoActivity : ComponentActivity() {
         var status by remember{mutableStateOf("")}
         val hud = remember { mutableStateOf<VideoHud?>(null) }
         val draggingVideo = remember { mutableStateOf(false) }
-        val resumePrefs = remember { getSharedPreferences("video_resume", 0) }
+        val resumePrefs = remember { getSharedPreferences(VIDEO_RESUME_PREFS, 0) }
         var pendingResume by remember { mutableStateOf<Long?>(null) }
         val orientationPrefs = remember { getSharedPreferences("video_orientation", 0) }
         val orientationKey = remember(source) { source?.let { videoOrientationKey(it.toString()) } }
@@ -129,16 +144,25 @@ class VideoActivity : ComponentActivity() {
         val sourceAudio = remember(source) { source?.let(::isAudio) == true } ||
             (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.containsType(C.TRACK_TYPE_VIDEO))
         fun clearResume(uri:Uri) {
-            val key = videoOrientationKey(uri.toString())
+            val key = videoResumeKey(uri.toString())
             if (resumePrefs.contains(key)) resumePrefs.edit().remove(key).apply()
+        }
+        fun markVideoCompleted(uri: Uri) {
+            if (isAudio(uri)) return
+            val key = videoResumeKey(uri.toString())
+            if (resumePrefs.getLong(key, 0L) != VIDEO_COMPLETED) {
+                resumePrefs.edit().putLong(key, VIDEO_COMPLETED).apply()
+            }
         }
         fun saveResume() {
             val uri = p.currentMediaItem?.localConfiguration?.uri ?: return
             if (uri != source || pendingResume != null || library || editing || sourceAudio) return
             val next = videoResumePosition(p.currentPosition, p.duration) ?: return
-            val key = videoOrientationKey(uri.toString())
-            if (next == 0L) clearResume(uri)
-            else if (resumePrefs.getLong(key, 0L) != next) resumePrefs.edit().putLong(key, next).apply()
+            val key = videoResumeKey(uri.toString())
+            if (next == 0L) {
+                if (p.currentPosition >= (p.duration - 1_000L).coerceAtLeast(1_000L)) markVideoCompleted(uri)
+                else if (resumePrefs.getLong(key, 0L) != VIDEO_COMPLETED) clearResume(uri)
+            } else if (resumePrefs.getLong(key, 0L) != next) resumePrefs.edit().putLong(key, next).apply()
         }
         SideEffect { savePlaybackPosition = ::saveResume }
         fun leavePlayback() {
@@ -147,6 +171,7 @@ class VideoActivity : ComponentActivity() {
             pendingResume = null
             p.pause()
             manualFull = false
+            if (fromVideoTab) finish()
         }
         fun setSource(uri:Uri){
             source=uri;append=emptyList();start=0f;end=1f;duration=0L;position=0L
@@ -157,7 +182,7 @@ class VideoActivity : ComponentActivity() {
             saveResume();p.pause();p.stop();p.clearMediaItems()
             setSource(uri);library=false
             pendingResume = if (editing || isAudio(uri)) null else
-                resumePrefs.getLong(videoOrientationKey(uri.toString()), 0L).takeIf { it > 0L }
+                resumePrefs.getLong(videoResumeKey(uri.toString()), 0L).takeIf { it > 0L }
             p.trackSelectionParameters=p.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).build()
             p.setMediaItems(queue.map{MediaItem.fromUri(it)},index,0L);p.prepare()
             if(!editing&&pendingResume==null)p.play()
@@ -249,7 +274,12 @@ class VideoActivity : ComponentActivity() {
                     })
             }catch(e:Exception){remove(f);held=null;busy=false;status=tr("تعذر بدء التصدير","Unable to start export")}
         }
-        LaunchedEffect(Unit){initial?.let{load(it)}}
+        LaunchedEffect(Unit) {
+            initial?.let { uri ->
+                if (initialQueue == null) load(uri)
+                else load(uri, initialQueue.uris, initialQueue.index)
+            }
+        }
         DisposableEffect(p){
             val listener=object:Player.Listener{
                 override fun onIsPlayingChanged(isPlaying:Boolean){
@@ -258,12 +288,12 @@ class VideoActivity : ComponentActivity() {
                 }
                 override fun onPlaybackStateChanged(state:Int){
                     if(state==Player.STATE_ENDED&&!editing&&!library&&pendingResume==null){
-                        p.currentMediaItem?.localConfiguration?.uri?.let(::clearResume)
+                        p.currentMediaItem?.localConfiguration?.uri?.let(::markVideoCompleted)
                     }
                 }
                 override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo,newPosition: Player.PositionInfo, reason: Int) {
                     if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && !editing && !library) {
-                        oldPosition.mediaItem?.localConfiguration?.uri?.let(::clearResume)
+                        oldPosition.mediaItem?.localConfiguration?.uri?.let(::markVideoCompleted)
                     }
                 }
                 override fun onTracksChanged(value:Tracks){tracks=value}
@@ -322,6 +352,7 @@ class VideoActivity : ComponentActivity() {
                 busy->halt()
                 locked->{locked=false;controls=true}
                 manualFull&&!landscapeFullscreen->manualFull=false
+                editing && fromVideoTab && autoEdit -> finish()
                 editing->editing=false
                 !library->leavePlayback()
             }
@@ -350,8 +381,20 @@ class VideoActivity : ComponentActivity() {
             Column(modifier.fillMaxWidth().padding(horizontal=10.dp)){
                 if(floating&&error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
                 val active=source
-                if(active!=null)Text(remember(active){mediaName(active)},maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text("${mediaTime(position)} / ${mediaTime(duration)}")
+                if (active != null) {
+                    if (floating) {
+                        // The title surface has known contrast regardless of the video frame.
+                        val titleColor = if (titleBackground.luminance() > .179f) Color.Black else Color.White
+                        Surface(color=titleBackground, contentColor=titleColor, shape=MaterialTheme.shapes.small,
+                            modifier=Modifier.fillMaxWidth().padding(top=6.dp, bottom=3.dp)) {
+                            Text(remember(active){mediaName(active)}, color=titleColor,
+                                modifier=Modifier.padding(horizontal=8.dp, vertical=4.dp), maxLines=1,
+                                overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    } else Text(remember(active){mediaName(active)}, color=Color.White, maxLines=1,
+                        overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Text("${mediaTime(position)} / ${mediaTime(duration)}", color=Color.White)
                 Slider(value=if(duration>0)(position.toDouble()/duration).toFloat().coerceIn(0f,1f)else 0f,
                     onValueChange={position=(duration.toDouble()*it).toLong();p.seekTo(position)},enabled=duration>0&&!busy)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
@@ -396,14 +439,16 @@ class VideoActivity : ComponentActivity() {
                     VideoIconButton(Icons.Rounded.Subtitles,tr("الترجمة","Subtitles"),selected=tracks.isTypeSelected(C.TRACK_TYPE_TEXT)){trackMenu=C.TRACK_TYPE_TEXT}
                     VideoIconButton(Icons.Rounded.NoteAdd,tr("إضافة ملف ترجمة","Add subtitle file"),enabled=!busy&&!saving){pickSubtitle.launch(arrayOf("*/*"))}
                 }
-                if(floating&&status.isNotBlank())Text(status,Modifier.padding(bottom=6.dp))
+                if(floating&&status.isNotBlank())Text(status,Modifier.padding(bottom=6.dp),color=Color.White)
             }
         }
 
         Column(Modifier.fillMaxSize().background(Color.Black).then(if(full)Modifier else Modifier.safeDrawingPadding())){
-            if(!floatingPlayback&&!locked&&(!full||controls)) WorkspaceToolbar()
+            if(!library&&!floatingPlayback&&!locked&&(!full||controls)) WorkspaceToolbar()
             if(library)libraryState.SaveableStateProvider("device-videos"){
-                VideoLibrary(ar){queue,index->
+                Text("Mira Video", color=Color.White, style=MaterialTheme.typography.headlineSmall,
+                    modifier=Modifier.padding(horizontal=12.dp, vertical=8.dp))
+                VideoLibrary(ar, actions={WorkspaceToolbar()}){queue,index->
                     if(index in queue.indices){editing=false;load(queue[index],queue,index)}
                 }
             }
@@ -485,7 +530,7 @@ class VideoActivity : ComponentActivity() {
                                 floating=true
                             )
                         }else if(!locked&&status.isNotBlank()&&!editing){
-                            Text(status,Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha=.76f)).padding(8.dp))
+                            Text(status,Modifier.align(Alignment.BottomCenter).background(Color.Black.copy(alpha=.76f)).padding(8.dp),color=Color.White)
                         }
                         if(locked||controls)VideoIconButton(
                             if(locked)Icons.Rounded.LockOpen else Icons.Rounded.Lock,

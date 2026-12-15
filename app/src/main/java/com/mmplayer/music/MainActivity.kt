@@ -741,15 +741,14 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     var addTrackCategory by remember { mutableStateOf("music") }
     var addTrackSort by remember { mutableStateOf("date") }
     LaunchedEffect(Unit) { if (!prefs.getBoolean("player_theme_default_3d_v1", false)) { playerTheme = "3d"; prefs.edit().putString("player_theme", "3d").putBoolean("player_theme_default_3d_v1", true).apply() } }
-    var swipeTabsEnabled by remember { mutableStateOf(true) }
     var backgroundMode by remember { mutableStateOf((prefs.getString("background_mode", "per_tab") ?: "per_tab").let { if (it == "continuous") "panoramic" else it }) }
     var globalBackground by remember { mutableStateOf(prefs.getString("global_background", "") ?: "") }
     var panoramaVerticalPosition by remember { mutableFloatStateOf(prefs.getFloat("panorama_vertical_position", 0.5f).coerceIn(0f, 1f)) }
     var globalBackgroundDim by remember { mutableFloatStateOf(prefs.getFloat("global_background_dim", 0.68f).coerceIn(0f, 0.96f)) }
     var globalBackgroundBlur by remember { mutableFloatStateOf(prefs.getFloat("global_background_blur", 0f).coerceIn(0f, 24f)) }
     var backgroundPickerTab by remember { mutableStateOf("home") }
-    val tabKeys = remember { listOf("home", "music", "quran", "lists", "settings") }
-    val pagerState = rememberPagerState(pageCount = { tabKeys.size })
+    var tabKeys by remember { mutableStateOf(readTabOrder(prefs.getString("tab_order_v1", null))) }
+    val pagerState = rememberPagerState(initialPage = tabKeys.indexOf("home"), pageCount = { tabKeys.size })
     val highlightedPage by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
     var detailRoute by remember { mutableStateOf<String?>(null) }
     val tab by remember(pagerState) { derivedStateOf {
@@ -777,13 +776,22 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             }
         }
     }
+    fun reorderTabs(nextOrder: List<String>) {
+        if (tabKeys == nextOrder) return
+        tabJob[0]?.cancel()
+        val currentKey = tabKeys[pagerState.settledPage.coerceIn(tabKeys.indices)]
+        // Explicitly keep the active tab visible, even when its index changes.
+        pagerState.requestScrollToPage(nextOrder.indexOf(currentKey))
+        tabKeys = nextOrder
+        prefs.edit().putString("tab_order_v1", nextOrder.joinToString(",")).apply()
+    }
     LaunchedEffect(pagerState.settledPage) {
         val detail = detailRoute
         if (detail != null && tabPageFor(detail) != tabKeys[pagerState.settledPage]) detailRoute = null
     }
-    val tabBackgrounds = remember { mutableStateMapOf<String, String>().apply { tabKeys.forEach { put(it, prefs.getString("bg_" + it, "") ?: "") } } }
-    val tabDim = remember { mutableStateMapOf<String, Float>().apply { tabKeys.forEach { val saved = prefs.getFloat("dim_" + it, 0.68f); put(it, if (saved < 0.55f) 0.68f else saved) } } }
-    val tabBlur = remember { mutableStateMapOf<String, Float>().apply { tabKeys.forEach { put(it, prefs.getFloat("blur_" + it, 0f)) } } }
+    val tabBackgrounds = remember { mutableStateMapOf<String, String>().apply { defaultTabOrder.forEach { put(it, prefs.getString("bg_" + it, "") ?: "") } } }
+    val tabDim = remember { mutableStateMapOf<String, Float>().apply { defaultTabOrder.forEach { val saved = prefs.getFloat("dim_" + it, 0.68f); put(it, if (saved < 0.55f) 0.68f else saved) } } }
+    val tabBlur = remember { mutableStateMapOf<String, Float>().apply { defaultTabOrder.forEach { put(it, prefs.getFloat("blur_" + it, 0f)) } } }
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -846,6 +854,14 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     val secondaryText = th.secondaryText
     val ar = lang == "ar"
     fun tr(a: String, e: String) = if (ar) a else e
+    fun tabLabel(key: String): String = when (key) {
+        "home" -> tr("الرئيسية", "Home")
+        "music" -> tr("الموسيقى", "Music")
+        "quran" -> tr("القرآن", "Quran")
+        "lists" -> tr("قوائمي", "Playlists")
+        "video" -> tr("الفيديو", "Video")
+        else -> tr("الإعدادات", "Settings")
+    }
 
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
@@ -961,14 +977,22 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     }
                     }
                     NavigationBar(containerColor = th.panel) {
-                        NavigationBarItem(selected = false, onClick = { if (playing) toggle(); ctx.startActivity(Intent(ctx, VideoActivity::class.java)) }, icon = { Icon(Icons.Rounded.PlayArrow, null, tint = th.accent) }, label = { Text(tr("الفيديو", "Video"), fontSize = 11.sp) })
-                        listOf(Triple("home", Icons.Rounded.Home, tr("الرئيسية", "Home")), Triple("music", Icons.Rounded.MusicNote, tr("الموسيقى", "Music")), Triple("quran", Icons.Rounded.MenuBook, tr("القرآن", "Quran")), Triple("lists", Icons.Rounded.QueueMusic, tr("قوائمي", "Playlists")), Triple("settings", Icons.Rounded.Settings, tr("الإعدادات", "Settings"))).forEach { item ->
-                            val selectedTab = tabKeys[highlightedPage.coerceIn(tabKeys.indices)] == item.first
+                        tabKeys.forEach { key ->
+                            val icon = when (key) {
+                                "home" -> Icons.Rounded.Home
+                                "music" -> Icons.Rounded.MusicNote
+                                "quran" -> Icons.Rounded.MenuBook
+                                "lists" -> Icons.Rounded.QueueMusic
+                                "video" -> Icons.Rounded.VideoLibrary
+                                else -> Icons.Rounded.Settings
+                            }
+                            val selectedTab = tabKeys[highlightedPage.coerceIn(tabKeys.indices)] == key
                             NavigationBarItem(
                                 selected = selectedTab,
-                                onClick = { navigateTo(item.first) },
-                                icon = { Icon(item.second, null, tint = if (selectedTab) th.accent else Color.LightGray) },
-                                label = { Text(item.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = selectedAppFontFamily) }
+                                onClick = { navigateTo(key) },
+                                icon = { Icon(icon, null, tint = if (selectedTab) th.accent else secondaryText) },
+                                label = { Text(tabLabel(key), fontSize = 10.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontFamily = selectedAppFontFamily) }
                             )
                         }
                     }
@@ -1024,6 +1048,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
+                        "video" -> VideoTab(th, ar, selectedAppFontFamily, animateHeader, gridCardColor, cardAlpha) { if (playing) toggle() }
                         "settings" -> SettingsTab(th, ar, cardAlpha, gridCardColor, { settingsSection = it }, refresh)
                         "lists" -> ListsTab(
                             lists, rawById, visibleById, libraryLayout, th, ar, cardAlpha, gridCardColor,
@@ -1137,6 +1162,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
             "appearance" -> tr("المظهر واللغة", "Appearance & language")
             "library" -> tr("عرض المكتبة", "Library display")
             "backgrounds" -> tr("الخلفيات والمؤثرات", "Backgrounds & effects")
+            "navigation" -> tr("ترتيب التبويبات", "Tab order")
             else -> tr("الصوت والتشغيل", "Audio & playback")
         }
         AlertDialog(
@@ -1289,7 +1315,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                             Text(tr("الخلفيات المستقلة لكل تبويب", "Individual tab backgrounds"), color = th.accent, fontWeight = FontWeight.Bold)
                             tabKeys.forEach { key ->
-                                val label = if (ar) mapOf("home" to "الرئيسية", "music" to "الموسيقى", "quran" to "القرآن", "lists" to "القوائم", "settings" to "الإعدادات")[key].orEmpty() else key.replaceFirstChar { it.uppercase() }
+                                val label = tabLabel(key)
                                 Text(label, color = th.accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (tabBackgrounds[key].orEmpty().isBlank()) tr("لم يتم اختيار صورة", "No image selected") else tr("تم اختيار صورة", "Image selected"), color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
@@ -1303,12 +1329,22 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             }
                         }
                         "navigation" -> {
-                            Text(tr("التنقل بالسحب الأفقي", "Swipe navigation"), color = th.accent, fontWeight = FontWeight.Bold)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(tr("تفعيل السحب يميناً ويساراً", "Enable left / right swiping"), color = primaryText, modifier = Modifier.weight(1f))
-                                Switch(checked = swipeTabsEnabled, onCheckedChange = { swipeTabsEnabled = it; prefs.edit().putBoolean("swipe_tabs", it).apply() })
+                            Text(tr("الترتيب نفسه يطبّق على الشريط والسحب بين التبويبات.", "The bar and swipe gestures follow the same order."), color = secondaryText)
+                            tabKeys.forEachIndexed { index, key ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    val label = tabLabel(key)
+                                    Text("${index + 1}. $label", color = primaryText, modifier = Modifier.weight(1f))
+                                    IconButton(enabled = index > 0, onClick = { reorderTabs(moveTab(tabKeys, index, index - 1)) }) {
+                                        Icon(Icons.Rounded.KeyboardArrowUp, tr("تقديم $label", "Move $label earlier"))
+                                    }
+                                    IconButton(enabled = index < tabKeys.lastIndex, onClick = { reorderTabs(moveTab(tabKeys, index, index + 1)) }) {
+                                        Icon(Icons.Rounded.KeyboardArrowDown, tr("تأخير $label", "Move $label later"))
+                                    }
+                                }
                             }
-                            Text(tr("تتحرك الصفحات مع إصبعك أثناء السحب، ثم تستقر عند الإفلات.", "Pages follow your finger while dragging, then settle on release."), color = secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                            TextButton(enabled = tabKeys != defaultTabOrder, onClick = { reorderTabs(defaultTabOrder) }) {
+                                Text(tr("استعادة الترتيب الافتراضي", "Reset tab order"))
+                            }
                         }
                         "player" -> {
                             Text(tr("ثيم المشغل", "Player theme"), color = th.accent, fontWeight = FontWeight.Bold)
