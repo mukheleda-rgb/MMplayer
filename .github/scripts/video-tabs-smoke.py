@@ -110,7 +110,8 @@ miss = "ZZToolbarSmokeMiss"
 adb("shell", "input", "text", miss)
 wait_for("لا توجد فيديوهات مطابقة")
 adb("shell", "input", "keyevent", *([67] * len(miss)))
-adb("shell", "input", "keyevent", 4)
+if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+    adb("shell", "input", "keyevent", 4)
 print("Toolbar row alignment and search filtering passed")
 
 x, y = fixture_card()
@@ -127,3 +128,45 @@ wait_for("إلغاء التحديد")
 adb("shell", "input", "tap", *fixture_card())
 wait_for("1 محدد")
 print("Video long-press, select command, and both grid and list selection passed")
+
+# Play an indexed local video, then verify the Home link and shelves use actual history.
+doc = wait_for("إلغاء التحديد")
+tap(doc, "إلغاء التحديد")
+adb("shell", "input", "tap", *fixture_card())
+for _ in range(12):
+    if re.search(r"(?im)^.*resumedActivity[^\n]*VideoActivity", adb("shell", "dumpsys", "activity", "activities")):
+        break
+    time.sleep(1)
+else:
+    raise AssertionError("VideoActivity did not open")
+time.sleep(3)
+adb("shell", "input", "keyevent", 4)
+doc = wait_for("Mira Video", "الرئيسية")
+tap(doc, "الرئيسية")
+doc = wait_for("مكتبة الفيديو")
+tap(doc, "مكتبة الفيديو")
+doc = wait_for("Mira Video", "المفضلة وقوائم الفيديو", "الرئيسية")
+tap(doc, "الرئيسية")
+wait_for("مكتبة الفيديو")
+
+def find_home_shelf(label):
+    for _ in range(14):
+        doc = snapshot()
+        if any(matches(n, label) for n in doc.iter("node")):
+            return doc
+        adb("shell", "input", "swipe", 540, 1420, 540, 630, 430)
+    raise AssertionError("Home video shelf not found: " + label)
+
+doc = find_home_shelf("آخر الفيديوهات المشغّلة")
+if not any(matches(n, "الفيديوهات المضافة حديثاً") for n in doc.iter("node")):
+    find_home_shelf("الفيديوهات المضافة حديثاً")
+popular = "الفيديوهات الأكثر تشغيلًا"
+doc = find_home_shelf(popular)
+y = target(doc, popular)[1]
+links = [center(n) for n in doc.iter("node") if matches(n, "عرض الكل")]
+assert links
+x, y = min(links, key=lambda pt: abs(pt[1] - y))
+adb("shell", "input", "tap", x, y)
+wait_for("Mira Video", popular)
+fixture_card()
+print("Home video link, local playback history, recently added and most-played shelf routing passed")

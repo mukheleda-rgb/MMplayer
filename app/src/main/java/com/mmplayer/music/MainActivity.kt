@@ -751,6 +751,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     val pagerState = rememberPagerState(initialPage = tabKeys.indexOf("home"), pageCount = { tabKeys.size })
     val highlightedPage by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
     var detailRoute by remember { mutableStateOf<String?>(null) }
+    var requestedVideoShelf by remember { mutableStateOf<VideoShelf?>(null) }
     val tab by remember(pagerState) { derivedStateOf {
         val settled = tabKeys[pagerState.settledPage.coerceIn(tabKeys.indices)]
         detailRoute?.takeIf { tabPageFor(it) == settled } ?: settled
@@ -1048,7 +1049,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
-                        "video" -> VideoTab(th, ar, selectedAppFontFamily, animateHeader, gridCardColor, cardAlpha, artworkShape) { if (playing) toggle() }
+                        "video" -> VideoTab(th, ar, selectedAppFontFamily, animateHeader, gridCardColor, cardAlpha, artworkShape,
+                            requestedVideoShelf, { requestedVideoShelf = null }) { if (playing) toggle() }
                         "settings" -> SettingsTab(th, ar, cardAlpha, gridCardColor, { settingsSection = it }, refresh)
                         "lists" -> ListsTab(
                             lists, rawById, visibleById, libraryLayout, th, ar, cardAlpha, gridCardColor,
@@ -1063,7 +1065,10 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             favoriteIds, recentlyPlayedIds, playCounts, visibleById[prefs.getLong("last_track_id", -1L)],
                             current, prefs.getLong("last_position_ms", 0L), currentPositionMs, playing, brandEffect,
                             animateHeader, th, ar, cardAlpha, gridCardColor, ::navigateTo,
-                            { favoritesOnly = true; navigateTo("music") }, { selected = it }, play, previous, next, resumeLast, toggle
+                            { favoritesOnly = true; navigateTo("music") }, { selected = it }, play, previous, next, resumeLast, toggle,
+                            artworkShape == "circle",
+                            { shelf -> requestedVideoShelf = shelf; navigateTo("video") },
+                            { queue, index -> openVideoQueue(ctx, queue, index) { if (playing) toggle() } }
                         )
                         "most" -> {
                             val rows = popularTracks

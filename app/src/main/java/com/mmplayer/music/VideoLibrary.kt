@@ -57,8 +57,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
-private data class DeviceVideo(val uri: Uri,val title:String,val duration:Long,val folder:String,val bytes:Long)
-private fun listVideos(ctx:Context):List<DeviceVideo> {
+internal data class DeviceVideo(val uri: Uri,val title:String,val duration:Long,val folder:String,val bytes:Long)
+internal fun listVideos(ctx:Context):List<DeviceVideo> {
     val db=MediaStore.Video.Media.EXTERNAL_CONTENT_URI
     val keys=arrayOf(MediaStore.Video.Media._ID,MediaStore.Video.Media.DISPLAY_NAME,MediaStore.Video.Media.DURATION,MediaStore.Video.Media.BUCKET_DISPLAY_NAME,MediaStore.Video.Media.SIZE)
     return ctx.contentResolver.query(db,keys,null,null,"${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { c ->
@@ -76,7 +76,8 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
     libraryTheme: AppTheme? = null,
     circular: Boolean = false,
     onEditVideo: (Uri) -> Unit,
-
+    requestedShelf: VideoShelf? = null,
+    onShelfOpened: () -> Unit = {},
     onOpen: (List<Uri>, Int) -> Unit,
 ) {
     fun tr(a:String,e:String)=if(ar)a else e
@@ -84,9 +85,8 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
     val prefs=remember{ctx.getSharedPreferences("mmplayer",0)}
     var grid by remember{mutableStateOf(prefs.getBoolean("video_cards",prefs.getString("library_layout","grid")!="list"))}
     var sort by remember{mutableStateOf(prefs.getString("video_sort","newest")?:"newest")}
-    val permission=if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
-    fun canRead()=ctx.checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED ||
-        (Build.VERSION.SDK_INT>=34 && ctx.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)==PackageManager.PERMISSION_GRANTED)
+    val permission = videoReadPermission()
+    fun canRead() = ctx.canReadVideos()
     var granted by remember{mutableStateOf(canRead())}
     var refresh by remember{mutableIntStateOf(0)}
     var query by rememberSaveable{mutableStateOf("")}
@@ -99,7 +99,8 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
     var details by remember { mutableStateOf<DeviceVideo?>(null) }
     var deleting by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var addingToLists by remember { mutableStateOf<List<String>>(emptyList()) }
-    var favoriteOnly by rememberSaveable { mutableStateOf(false) }
+    var shelf by rememberSaveable { mutableStateOf(VideoShelf.ALL) }
+    var explicitShelfSort by rememberSaveable { mutableStateOf(false) }
     var activePlaylist by rememberSaveable { mutableStateOf<String?>(null) }
     var collectionsOpen by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(prefs.getStringSet("video_favorites", emptySet()).orEmpty().toSet()) }
@@ -107,6 +108,20 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
     fun cancelSelection() {
         selectionMode = false
         selected = arrayListOf()
+    }
+    fun openShelf(next: VideoShelf, resetSearch: Boolean = false) {
+        shelf = next
+        activePlaylist = null
+        folder = null
+        explicitShelfSort = false
+        collectionsOpen = false
+        if (resetSearch) { query = ""; cancelSelection() }
+    }
+    LaunchedEffect(requestedShelf) {
+        if (requestedShelf != null) {
+            openShelf(requestedShelf, resetSearch = true)
+            onShelfOpened()
+        }
     }
     fun setSelection(values: Collection<String>) { selected = ArrayList(values) }
     fun toggleSelection(video: DeviceVideo) {
@@ -179,20 +194,33 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
         }
     }
     val list=result?.getOrNull().orEmpty()
-    val filtered = remember(list, query, folder, sort, activePlaylist, playlists, favoriteOnly, favorites) {
+    val statistics by rememberVideoStats()
+    val resumeKeys = if (shelf == VideoShelf.CONTINUE) checkpoints.toMap() else emptyMap()
+    val filtered = remember(list, query, folder, sort, activePlaylist, playlists, shelf, favorites, statistics, resumeKeys, explicitShelfSort) {
         val playlistKeys = activePlaylist?.let { playlists[it].orEmpty() }
         val membership = playlistKeys?.toSet()
         val matching = list.filter {
             (folder == null || it.folder == folder) && it.title.contains(query.trim(), ignoreCase = true) &&
-                (membership == null || it.uri.toString() in membership) &&
-                (!favoriteOnly || it.uri.toString() in favorites)
+                (membership == null || it.uri.toString() in membership)
         }
-        when (sort) {
-            "name" -> matching.sortedBy { it.title.lowercase() }
-            "duration" -> matching.sortedByDescending { it.duration }
-            "size" -> matching.sortedByDescending { it.bytes }
-            else -> if (playlistKeys == null) matching else {
-                val byUri = matching.associateBy { it.uri.toString() }
+        val ranked = orderVideoShelf(matching, shelf, statistics, favorites, resumeKeys)
+        when (if (shelf != VideoShelf.ALL && !explicitShelfSort) "shelf" else sort) {
+            "name" -> ranked.sortedBy { it.title.lowercase() }
+            "duration" -> ranked.sortedByDescending { it.duration }
+            "size" -> ranked.sortedByDescending { it.bytes }
+            "newest" -> when {
+                playlistKeys != null -> {
+                    val byUri = ranked.associateBy { it.uri.toString() }
+                    playlistKeys.mapNotNull(byUri::get)
+                }
+                shelf == VideoShelf.ALL -> ranked
+                else -> {
+                    val included = ranked.mapTo(HashSet()) { it.uri }
+                    matching.filter { it.uri in included }
+                }
+            }
+            else -> if (playlistKeys == null) ranked else {
+                val byUri = ranked.associateBy { it.uri.toString() }
                 playlistKeys.mapNotNull(byUri::get)
             }
         }
@@ -260,14 +288,16 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
                         }
                         Box {
                             IconButton(onClick = { sortOpen = true }) {
-                                Icon(Icons.Rounded.Sort, tr("الترتيب: ", "Sort: ") + sortName(sort))
+                                Icon(Icons.Rounded.Sort, tr("الترتيب: ", "Sort: ") +
+                                    if (shelf != VideoShelf.ALL && !explicitShelfSort) shelf.title(ar) else sortName(sort))
                             }
                             DropdownMenu(sortOpen, { sortOpen = false }) {
                                 listOf("newest", "name", "duration", "size").forEach { value ->
                                     DropdownMenuItem(text = { Text(sortName(value)) }, trailingIcon = {
-                                        if (sort == value) Icon(Icons.Rounded.Check, null)
+                                        if (sort == value && (shelf == VideoShelf.ALL || explicitShelfSort)) Icon(Icons.Rounded.Check, null)
                                     }, onClick = {
                                         sort = value
+                                        explicitShelfSort = true
                                         prefs.edit().putString("video_sort", value).apply()
                                         sortOpen = false
                                     })
@@ -300,16 +330,17 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
                         Box {
                             IconButton(onClick = { collectionsOpen = true }) {
                                 Icon(Icons.Rounded.PlaylistPlay, tr("المفضلة وقوائم الفيديو", "Favorites and video playlists"),
-                                    tint = if (favoriteOnly || activePlaylist != null) MaterialTheme.colorScheme.primary else contentColor)
+                                    tint = if (shelf != VideoShelf.ALL || activePlaylist != null) MaterialTheme.colorScheme.primary else contentColor)
                             }
                             DropdownMenu(collectionsOpen, { collectionsOpen = false }) {
-                                DropdownMenuItem(text = { Text(tr("كل الفيديوهات", "All videos")) },
-                                    onClick = { activePlaylist = null; favoriteOnly = false; folder = null; collectionsOpen = false })
-                                DropdownMenuItem(text = { Text(tr("المفضلة", "Favorites")) },
-                                    onClick = { activePlaylist = null; favoriteOnly = true; folder = null; collectionsOpen = false })
+                                VideoShelf.entries.forEach { option ->
+                                    DropdownMenuItem(text = { Text(option.title(ar)) },
+                                        trailingIcon = { if (activePlaylist == null && shelf == option) Icon(Icons.Rounded.Check, null) },
+                                        onClick = { openShelf(option) })
+                                }
                                 playlists.keys.forEach { name ->
                                     DropdownMenuItem(text = { Text(name) }, onClick = {
-                                        activePlaylist = name; favoriteOnly = false; folder = null; collectionsOpen = false
+                                        activePlaylist = name; shelf = VideoShelf.ALL; folder = null; collectionsOpen = false
                                     })
                                 }
                             }
@@ -317,8 +348,8 @@ private fun listVideos(ctx:Context):List<DeviceVideo> {
                     }
                 }
                 if (granted) {
-                    if (activePlaylist != null || favoriteOnly)
-                        Text(activePlaylist ?: tr("المفضلة", "Favorites"), style = MaterialTheme.typography.labelMedium)
+                    if (activePlaylist != null || shelf != VideoShelf.ALL)
+                        Text(activePlaylist ?: shelf.title(ar), style = MaterialTheme.typography.labelMedium)
                     if (selectionMode) {
                         val shown = remember(filtered) { filtered.map { it.uri.toString() }.toSet() }
                         val all = shown.isNotEmpty() && selectedSet.containsAll(shown)
@@ -455,7 +486,7 @@ private fun readVideoPlaylists(raw: String?): Map<String, List<String>> = runCat
     }
 }.getOrDefault(emptyMap())
 
-@Composable private fun VideoThumb(uri:Uri,modifier:Modifier,circular:Boolean){
+@Composable internal fun VideoThumb(uri:Uri,modifier:Modifier,circular:Boolean){
     val ctx=LocalContext.current
     val thumb by produceState<Bitmap?>(null,uri){
         value=withContext(Dispatchers.IO){

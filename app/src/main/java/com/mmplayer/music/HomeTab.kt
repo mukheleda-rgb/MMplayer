@@ -41,9 +41,13 @@ internal fun HomeTab(
     last: Track?, current: Track?, savedPosition: Long, currentPositionMs: State<Long>, playing: Boolean,
     brandEffect: String, animateHeader: Boolean, th: AppTheme, ar: Boolean, cardAlpha: Float, gridCardColor: Color,
     navigateTo: (String) -> Unit, onFavorites: () -> Unit, onTrackMenu: (Track) -> Unit, play: (Track,List<Track>) -> Unit,
-    previous: () -> Unit, next: () -> Unit, resumeLast: () -> Unit, toggle: () -> Unit
+    previous: () -> Unit, next: () -> Unit, resumeLast: () -> Unit, toggle: () -> Unit,
+    videoArtworkCircular: Boolean, onVideoShelf: (VideoShelf) -> Unit,
+    onVideoPlay: (List<android.net.Uri>, Int) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val videoSections = rememberHomeVideoSections()
+    val homeCard = gridCardColor.copy(alpha = cardAlpha)
     val primaryText = th.primaryText
     val secondaryText = th.secondaryText
     fun tr(a: String, e: String) = if (ar) a else e
@@ -64,6 +68,10 @@ val smartMix = remember(musicTracks, playCounts) {
                     HomeDashboardTile(tr("الموسيقى", "Music"), musicTracks.size.toString(), Icons.Rounded.MusicNote, musicTracks.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("music") }
                     HomeDashboardTile(tr("القرآن", "Quran"), quranTracks.size.toString(), Icons.Rounded.MenuBook, quranTracks.take(3), Modifier.weight(1f), th, cardAlpha, gridCardColor) { navigateTo("quran") }
                 }
+        }
+        item(key = "video-link") {
+            Spacer(Modifier.height(10.dp))
+            HomeVideoLink(videoSections.count, ar, th, homeCard) { onVideoShelf(VideoShelf.ALL) }
         }
         item(key = "discover") {
             Spacer(Modifier.height(10.dp))
@@ -114,5 +122,6 @@ val smartMix = remember(musicTracks, playCounts) {
                 HomeTrackStrip(recentlyPlayed, current, th, cardAlpha, { play(it, if (it.quran) quranTracks else musicTracks) }, { onTrackMenu(it) }, gridCardColor)
         }
         }
+        homeVideoShelves(videoSections, ar, th, homeCard, videoArtworkCircular, onVideoShelf, onVideoPlay)
     }
 }

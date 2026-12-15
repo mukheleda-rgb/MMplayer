@@ -29,6 +29,8 @@ internal fun VideoTab(
     cardColor: Color,
     cardAlpha: Float,
     artworkShape: String,
+    requestedShelf: VideoShelf?,
+    onShelfOpened: () -> Unit,
     onStartPlayback: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -56,6 +58,8 @@ internal fun VideoTab(
             cardColor = cardColor,
             cardAlpha = cardAlpha,
             requestOnEntry = animateHeader,
+            requestedShelf = requestedShelf,
+            onShelfOpened = onShelfOpened,
             actions = {
                 IconButton(onClick = { filePicker.launch(arrayOf("video/*", "audio/*")) }) {
                     Icon(Icons.Rounded.FolderOpen, if (ar) "فتح ملف" else "Open file")
@@ -64,14 +68,14 @@ internal fun VideoTab(
                     Icon(Icons.Rounded.Edit, if (ar) "تحرير ملف" else "Edit file")
                 }
             }
-        ) { queue, index ->
-            val uri = queue.getOrNull(index)
-            if (uri != null) {
-                onStartPlayback()
-                val token = TabVideoQueue.store(queue, index)
-                context.startActivity(Intent(context, VideoActivity::class.java).setData(uri)
-                    .putExtra(VIDEO_FROM_TAB, true).putExtra(VIDEO_QUEUE_TOKEN, token))
-            }
-        }
+        ) { queue, index -> openVideoQueue(context, queue, index, onStartPlayback) }
     }
+}
+
+internal fun openVideoQueue(context: android.content.Context, queue: List<Uri>, index: Int, onStartPlayback: () -> Unit) {
+    val uri = queue.getOrNull(index) ?: return
+    onStartPlayback()
+    val token = TabVideoQueue.store(queue, index)
+    context.startActivity(Intent(context, VideoActivity::class.java).setData(uri)
+        .putExtra(VIDEO_FROM_TAB, true).putExtra(VIDEO_QUEUE_TOKEN, token))
 }

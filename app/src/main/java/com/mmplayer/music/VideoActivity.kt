@@ -118,6 +118,7 @@ class VideoActivity : ComponentActivity() {
         val hud = remember { mutableStateOf<VideoHud?>(null) }
         val draggingVideo = remember { mutableStateOf(false) }
         val resumePrefs = remember { getSharedPreferences(VIDEO_RESUME_PREFS, 0) }
+        val lastCountedVideo = remember { arrayOfNulls<Uri>(1) }
         var pendingResume by remember { mutableStateOf<Long?>(null) }
         val orientationPrefs = remember { getSharedPreferences("video_orientation", 0) }
         val orientationKey = remember(source) { source?.let { videoOrientationKey(it.toString()) } }
@@ -180,6 +181,7 @@ class VideoActivity : ComponentActivity() {
         }
         fun load(uri:Uri,queue:List<Uri> = listOf(uri),index:Int=0){
             saveResume();p.pause();p.stop();p.clearMediaItems()
+            lastCountedVideo[0] = null
             setSource(uri);library=false
             pendingResume = if (editing || isAudio(uri)) null else
                 resumePrefs.getLong(videoResumeKey(uri.toString()), 0L).takeIf { it > 0L }
@@ -282,6 +284,14 @@ class VideoActivity : ComponentActivity() {
         }
         DisposableEffect(p){
             val listener=object:Player.Listener{
+                override fun onEvents(player: Player, events: Player.Events) {
+                    if (!player.isPlaying || library || editing || pendingResume != null ||
+                        !player.currentTracks.containsType(C.TRACK_TYPE_VIDEO)) return
+                    val uri = player.currentMediaItem?.localConfiguration?.uri ?: return
+                    if (lastCountedVideo[0] == uri) return
+                    lastCountedVideo[0] = uri
+                    recordVideoPlay(uri.toString())
+                }
                 override fun onIsPlayingChanged(isPlaying:Boolean){
                     playing=isPlaying
                     if(!isPlaying) savePlaybackPosition?.invoke()
