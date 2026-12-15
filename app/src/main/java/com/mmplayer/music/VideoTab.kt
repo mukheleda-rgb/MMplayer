@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,29 +46,29 @@ internal fun VideoTab(
     val editorPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { openFile(it, true) }
     }
-    Column(Modifier.fillMaxSize()) {
-        GlowingSectionTitle("Mira Video", theme, Modifier.fillMaxWidth().padding(vertical = 8.dp), font, animateHeader)
-        VideoLibrary(
-            ar = ar,
-            libraryTheme = theme,
-            circular = artworkShape == "circle",
-            onEditVideo = { openFile(it, true) },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            cardColor = cardColor,
-            cardAlpha = cardAlpha,
-            requestOnEntry = animateHeader,
-            requestedShelf = requestedShelf,
-            onShelfOpened = onShelfOpened,
-            actions = {
-                IconButton(onClick = { filePicker.launch(arrayOf("video/*", "audio/*")) }) {
-                    Icon(Icons.Rounded.FolderOpen, if (ar) "فتح ملف" else "Open file")
-                }
-                IconButton(onClick = { editorPicker.launch(arrayOf("video/*", "audio/*")) }) {
-                    Icon(Icons.Rounded.Edit, if (ar) "تحرير ملف" else "Edit file")
-                }
+    VideoLibrary(
+        ar = ar,
+        libraryTheme = theme,
+        circular = artworkShape == "circle",
+        onEditVideo = { openFile(it, true) },
+        modifier = Modifier.fillMaxSize(),
+        tabTitle = {
+            GlowingSectionTitle("Mira Video", theme, Modifier.fillMaxWidth().padding(vertical = 8.dp), font, animateHeader)
+        },
+        cardColor = cardColor,
+        cardAlpha = cardAlpha,
+        requestOnEntry = animateHeader,
+        requestedShelf = requestedShelf,
+        onShelfOpened = onShelfOpened,
+        actions = {
+            IconButton(onClick = { filePicker.launch(arrayOf("video/*", "audio/*")) }) {
+                Icon(Icons.Rounded.FolderOpen, if (ar) "فتح ملف" else "Open file")
             }
-        ) { queue, index -> openVideoQueue(context, queue, index, onStartPlayback) }
-    }
+            IconButton(onClick = { editorPicker.launch(arrayOf("video/*", "audio/*")) }) {
+                Icon(Icons.Rounded.Edit, if (ar) "تحرير ملف" else "Edit file")
+            }
+        }
+    ) { queue, index -> openVideoQueue(context, queue, index, onStartPlayback) }
 }
 
 internal fun openVideoQueue(context: android.content.Context, queue: List<Uri>, index: Int, onStartPlayback: () -> Unit) {

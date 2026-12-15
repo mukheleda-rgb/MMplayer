@@ -78,6 +78,7 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
     onEditVideo: (Uri) -> Unit,
     requestedShelf: VideoShelf? = null,
     onShelfOpened: () -> Unit = {},
+    tabTitle: (@Composable () -> Unit)? = null,
     onOpen: (List<Uri>, Int) -> Unit,
 ) {
     fun tr(a:String,e:String)=if(ar)a else e
@@ -410,17 +411,33 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
         }
     }
 
-    if (grid) {
-        LazyVerticalGrid(GridCells.Fixed(3), modifier = barModifier, contentPadding = padding,
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "video-library-header", span = { GridItemSpan(maxLineSpan) }) { header() }
-            gridItems(filtered, key = { it.uri.toString() }) { Tile(it) }
+    @Composable fun Results(resultsModifier: Modifier, inlineHeader: Boolean) {
+        if (grid) {
+            LazyVerticalGrid(GridCells.Fixed(3), modifier = resultsModifier, contentPadding = padding,
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (inlineHeader) item(key = "video-library-header", span = { GridItemSpan(maxLineSpan) }) { header() }
+                gridItems(filtered, key = { it.uri.toString() }) { Tile(it) }
+            }
+        } else {
+            LazyColumn(resultsModifier, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (inlineHeader) item(key = "video-library-header") { header() }
+                items(filtered, key = { it.uri.toString() }) { Tile(it) }
+            }
+        }
+    }
+
+    if (tabTitle != null) {
+        CollapsingLibraryLayout(
+            modifier = barModifier,
+            header = {
+                tabTitle()
+                Box(Modifier.padding(top = if (grid) 6.dp else 14.dp)) { header() }
+            },
+        ) {
+            Results(Modifier.weight(1f).fillMaxWidth(), inlineHeader = false)
         }
     } else {
-        LazyColumn(barModifier, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item(key = "video-library-header") { header() }
-            items(filtered, key = { it.uri.toString() }) { Tile(it) }
-        }
+        Results(barModifier, inlineHeader = true)
     }
 
     menu?.let { video ->

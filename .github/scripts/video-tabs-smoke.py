@@ -170,3 +170,42 @@ adb("shell", "input", "tap", x, y)
 wait_for("Mira Video", popular)
 fixture_card()
 print("Home video link, local playback history, recently added and most-played shelf routing passed")
+
+# A short reverse swipe must restore the header while the library is still scrolled.
+for start in range(0, 48, 6):
+    paths = ' '.join(f"/storage/emulated/0/Movies/MiraSmoke/ScrollQA-{i:02}.mp4" for i in range(start, start + 6))
+    adb("shell", f'for f in {paths}; do cp /sdcard/Movies/MiraSmoke/MMplayer-QA.mp4 "$f" && ' +
+        'content call --uri content://media --method scan_file --arg "$f" >/dev/null || exit 1; done')
+doc = wait_for("المفضلة وقوائم الفيديو")
+tap(doc, "المفضلة وقوائم الفيديو")
+doc = wait_for("كل الفيديوهات")
+tap(doc, "كل الفيديوهات")
+doc = wait_for("الترتيب: الأحدث")
+tap(doc, "الترتيب: الأحدث")
+doc = wait_for("الاسم")
+tap(doc, "الاسم")
+
+def onscreen(doc, text):
+    return any(matches(n, text) and (b := list(map(int, re.findall(r"\d+", n.get("bounds", "")))))
+               and b[0] < b[2] and b[1] < b[3] for n in doc.iter("node"))
+
+def assert_collapsing_header(layout_command):
+    wait_for("Mira Video", "فتح ملف", "تحديث", layout_command, "ScrollQA-00.mp4")
+    for _ in range(3):
+        adb("shell", "input", "swipe", 525, 1470, 525, 435, 480)
+    hidden = snapshot()
+    for control in ("Mira Video", "تحديث", "فتح ملف", "تحرير ملف", search):
+        assert not onscreen(hidden, control), f"{layout_command}: {control} stayed visible"
+    assert not onscreen(hidden, "ScrollQA-00.mp4"), "The library did not move beyond its first item"
+    adb("shell", "input", "swipe", 525, 770, 525, 1020, 320)
+    partial = snapshot()
+    assert onscreen(partial, "تحديث"), f"{layout_command}: a short reverse swipe did not reveal commands"
+    adb("shell", "input", "swipe", 525, 770, 525, 1080, 370)
+    revealed = wait_for("Mira Video", "فتح ملف", "تحرير ملف", "تحديث", search, layout_command)
+    assert not onscreen(revealed, "ScrollQA-00.mp4"), "The reveal required scrolling back to the top"
+    return revealed
+
+doc = assert_collapsing_header("عرض بطاقات")
+tap(doc, "عرض بطاقات")
+assert_collapsing_header("عرض قائمة")
+print("Video header collapses and reappears mid-library in both list and grid")
