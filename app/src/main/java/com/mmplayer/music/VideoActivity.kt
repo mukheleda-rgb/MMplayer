@@ -448,7 +448,10 @@ class VideoActivity : ComponentActivity() {
             if(library)libraryState.SaveableStateProvider("device-videos"){
                 Text("Mira Video", color=Color.White, style=MaterialTheme.typography.headlineSmall,
                     modifier=Modifier.padding(horizontal=12.dp, vertical=8.dp))
-                VideoLibrary(ar, actions={WorkspaceToolbar()}){queue,index->
+                VideoLibrary(ar, actions={WorkspaceToolbar()}, onEditVideo={ uri ->
+                    editing=true
+                    load(uri)
+                }){queue,index->
                     if(index in queue.indices){editing=false;load(queue[index],queue,index)}
                 }
             }

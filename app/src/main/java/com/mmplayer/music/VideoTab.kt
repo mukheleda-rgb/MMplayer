@@ -28,6 +28,7 @@ internal fun VideoTab(
     animateHeader: Boolean,
     cardColor: Color,
     cardAlpha: Float,
+    artworkShape: String,
     onStartPlayback: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -48,6 +49,9 @@ internal fun VideoTab(
         GlowingSectionTitle("Mira Video", theme, Modifier.fillMaxWidth().padding(vertical = 8.dp), font, animateHeader)
         VideoLibrary(
             ar = ar,
+            libraryTheme = theme,
+            circular = artworkShape == "circle",
+            onEditVideo = { openFile(it, true) },
             modifier = Modifier.weight(1f).fillMaxWidth(),
             cardColor = cardColor,
             cardAlpha = cardAlpha,

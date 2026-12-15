@@ -664,7 +664,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("mmplayer", 0) }
     var lang by remember { mutableStateOf(prefs.getString("lang", "ar") ?: "ar") }
-    var themeNo by remember { mutableIntStateOf(prefs.getInt("theme", 0).coerceIn(0, 9)) }
+    var themeNo by remember { mutableIntStateOf(prefs.getInt("theme", 1).coerceIn(appThemes.indices)) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "dark") ?: "dark") }
     var libraryLayout by remember { mutableStateOf((prefs.getString("library_layout", "grid") ?: "grid").let { if (it == "free") "grid" else it }) }
     LaunchedEffect(Unit) { if (!prefs.getBoolean("default_cards_layout_v1", false)) { libraryLayout = "grid"; prefs.edit().putString("library_layout", "grid").putBoolean("default_cards_layout_v1", true).apply() } }
@@ -1048,7 +1048,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                             Column(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
-                        "video" -> VideoTab(th, ar, selectedAppFontFamily, animateHeader, gridCardColor, cardAlpha) { if (playing) toggle() }
+                        "video" -> VideoTab(th, ar, selectedAppFontFamily, animateHeader, gridCardColor, cardAlpha, artworkShape) { if (playing) toggle() }
                         "settings" -> SettingsTab(th, ar, cardAlpha, gridCardColor, { settingsSection = it }, refresh)
                         "lists" -> ListsTab(
                             lists, rawById, visibleById, libraryLayout, th, ar, cardAlpha, gridCardColor,
@@ -2234,30 +2234,17 @@ private fun TrackRows(rows: List<Track>, current: Track?, th: AppTheme, play: (T
         ) {
             items(rows, key = { it.id }) { t ->
                 val isDragging = draggingTrack?.id == t.id
-                Row(
-                    Modifier.fillMaxWidth()
-                        .graphicsLayer { alpha = if (isDragging) .12f else 1f }
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(
-                            when {
-                                draggingTrack != null && dropIndex == rows.indexOfFirst { it.id == t.id } -> th.accent.copy(alpha = .16f)
-                                current?.id == t.id -> th.accent.copy(alpha = .24f)
-                                else -> cardColor.copy(alpha = cardAlpha)
-                            }
-                        )
-                        .padding(vertical = 5.dp, horizontal = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(Modifier.weight(1f).clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }, verticalAlignment = Alignment.CenterVertically) {
-                        if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) })
-                        Art(t, Modifier.size(46.dp), th, circular)
-                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                            Text(t.title, color = if (current?.id == t.id) th.accent else Color.White, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                            Text(t.artist + " • " + time(t.duration), color = th.secondaryText, fontSize = 11.sp, maxLines = 1)
-                        }
-                    }
-                    IconButton(onClick = { menu(t) }) { Icon(Icons.Rounded.MoreVert, null, tint = Color.LightGray) }
-                    Icon(Icons.Rounded.DragHandle, null, tint = th.accent, modifier = Modifier.padding(horizontal = 8.dp))
+                val selected = t.id in selectedIds
+                LibraryMediaTile(t.title, t.artist + " • " + time(t.duration), th,
+                    cardBackground = when {
+                        draggingTrack != null && dropIndex == rows.indexOfFirst { it.id == t.id } -> th.accent.copy(alpha = .16f)
+                        current?.id == t.id -> th.accent.copy(alpha = .24f)
+                        else -> cardColor.copy(alpha = cardAlpha)
+                    },
+                    grid = false, selected = selected, onSelect = onToggleSelect?.let { { it(t) } },
+                    onClick = { play(t) }, onMenu = { menu(t) }, dragHandle = true, active = current?.id == t.id,
+                    modifier = Modifier.graphicsLayer { alpha = if (isDragging) .12f else 1f }) { artModifier ->
+                    Art(t, artModifier, th, circular)
                 }
             }
         }
@@ -2380,28 +2367,16 @@ internal fun TrackLibraryView(rows: List<Track>, current: Track?, th: AppTheme, 
                 ) {
                     gridItems(rows, key = { it.id }) { t ->
                         val isDragging = draggingTrack?.id == t.id
-                        Column(
-                            Modifier.graphicsLayer { alpha = if (isDragging) .12f else 1f }
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(when {
-                                    draggingTrack != null && dropIndex == rows.indexOfFirst { it.id == t.id } -> th.accent.copy(alpha = .16f)
-                                    current?.id == t.id -> th.accent.copy(alpha = maxOf(.18f, cardAlpha * .34f))
-                                    else -> cardColor.copy(alpha = cardAlpha)
-                                })
-                                .clickable { if (onToggleSelect != null) onToggleSelect(t) else play(t) }
-                                .padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box {
-                                Art(t, Modifier.fillMaxWidth().aspectRatio(1f), th, circular)
-                                if (onToggleSelect != null) Checkbox(checked = t.id in selectedIds, onCheckedChange = { onToggleSelect(t) }, modifier = Modifier.align(Alignment.TopEnd))
-                            }
-                            Text(t.title, color = th.primaryText, maxLines = 1, overflow = TextOverflow.Clip, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                            Text(time(t.duration), color = th.secondaryText, fontSize = 10.sp)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { menu(t) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreVert, null, tint = th.secondaryText) }
-                                Icon(Icons.Rounded.DragHandle, null, tint = th.accent, modifier = Modifier.size(20.dp))
-                            }
+                        LibraryMediaTile(t.title, time(t.duration), th,
+                            cardBackground = when {
+                                draggingTrack != null && dropIndex == rows.indexOfFirst { it.id == t.id } -> th.accent.copy(alpha = .16f)
+                                current?.id == t.id -> th.accent.copy(alpha = maxOf(.18f, cardAlpha * .34f))
+                                else -> cardColor.copy(alpha = cardAlpha)
+                            },
+                            grid = true, selected = t.id in selectedIds, onSelect = onToggleSelect?.let { { it(t) } },
+                            onClick = { play(t) }, onMenu = { menu(t) }, dragHandle = true, active = current?.id == t.id,
+                            modifier = Modifier.graphicsLayer { alpha = if (isDragging) .12f else 1f }) { artModifier ->
+                            Art(t, artModifier, th, circular)
                         }
                     }
                 }

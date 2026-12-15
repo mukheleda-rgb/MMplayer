@@ -4,7 +4,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.mmplayer.music.preview.drag"
+PACKAGE = "com.mmplayer.music.preview.library"
 ACTIVITY = PACKAGE + "/com.mmplayer.music.MainActivity"
 
 
@@ -82,3 +82,29 @@ assert target(doc, "الفيديو")[0] == video_x, "Video order did not survive
 tap(doc, "الفيديو")
 wait_for("Mira Video", "فتح ملف", "تحرير ملف")
 print("Preview startup, horizontal swipe to Video, icon actions, tab order and restart passed")
+
+
+def fixture_card():
+    for _ in range(12):
+        doc = wait_for("Mira Video")
+        for node in doc.iter("node"):
+            if "MMplayer-QA.mp4" in node.get("text", ""):
+                return center(node)
+        time.sleep(1)
+    raise AssertionError("Synthetic MediaStore video is not visible")
+
+
+x, y = fixture_card()
+adb("shell", "input", "swipe", x, y, x, y, 850)
+doc = wait_for("تحديد هذا الفيديو", "تشغيل الفيديو")
+tap(doc, "تحديد هذا الفيديو")
+doc = wait_for("1 محدد", "إلغاء التحديد")
+tap(doc, "إلغاء التحديد")
+doc = wait_for("تحديد الفيديوهات", "عرض قائمة")
+tap(doc, "عرض قائمة")
+doc = wait_for("عرض بطاقات", "تحديد الفيديوهات")
+tap(doc, "تحديد الفيديوهات")
+wait_for("إلغاء التحديد")
+adb("shell", "input", "tap", *fixture_card())
+wait_for("1 محدد")
+print("Video long-press, select command, and both grid and list selection passed")

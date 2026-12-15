@@ -85,12 +85,17 @@ jobs:
           adb shell wm size 1080x1920
           adb shell wm density 420
           adb shell settings put system screen_off_timeout 1800000
-      - name: Verify video tab, swipe and persisted drag order on the optimized Preview
+      - name: Verify tab drag, video menu and selection on the optimized Preview
         run: |
           adb install --no-streaming standard-apk/app-release.apk
           adb install --no-streaming -g preview-apk/app-release.apk
           adb shell pm path com.mmplayer.music | grep -q '^package:'
-          adb shell pm path com.mmplayer.music.preview.drag | grep -q '^package:'
+          adb shell pm path com.mmplayer.music.preview.library | grep -q '^package:'
+          base64 -d .github/scripts/video-library-fixture.mp4.b64 > /tmp/mmplayer-qa.mp4
+          adb shell mkdir -p /sdcard/Movies/MiraSmoke
+          adb push /tmp/mmplayer-qa.mp4 /sdcard/Movies/MiraSmoke/MMplayer-QA.mp4
+          adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/Movies/MiraSmoke/MMplayer-QA.mp4
+          adb shell content query --uri content://media/external/video/media --projection _display_name | grep 'MMplayer-QA.mp4'
           python3 .github/scripts/video-tabs-smoke.py
       - name: Collect smoke-test diagnostics
         if: failure()
