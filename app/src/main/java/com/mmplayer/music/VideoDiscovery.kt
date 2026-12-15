@@ -24,7 +24,8 @@ internal enum class VideoShelf(val arabic: String, val english: String) {
     ADDED("الفيديوهات المضافة حديثاً", "Recently added videos"),
     POPULAR("الفيديوهات الأكثر تشغيلًا", "Most played videos"),
     FAVORITES("الفيديوهات المفضلة", "Favorite videos"),
-    MIX("مزيج الفيديو الذكي", "Smart video mix");
+    MIX("مزيج الفيديو الذكي", "Smart video mix"),
+    SERIES("المسلسلات", "Series");
 
     fun title(ar: Boolean) = if (ar) arabic else english
 }
@@ -54,7 +55,7 @@ internal fun rankVideoUris(
     val recency = compareByDescending<String> { statistics[it]?.lastPlayed ?: 0L }
     val popularity = compareByDescending<String> { statistics[it]?.count ?: 0 }.then(recency)
     return when (shelf) {
-        VideoShelf.ALL, VideoShelf.ADDED -> newestFirst
+        VideoShelf.ALL, VideoShelf.ADDED, VideoShelf.SERIES -> newestFirst
         VideoShelf.CONTINUE -> newestFirst.filter { it in resumable }.sortedWith(recency)
         VideoShelf.PLAYED -> newestFirst.filter { it in statistics }.sortedWith(recency)
         VideoShelf.POPULAR -> newestFirst.filter { it in statistics }.sortedWith(popularity)

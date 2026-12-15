@@ -146,6 +146,21 @@ for _ in range(12):
     time.sleep(1)
 else:
     raise AssertionError("VideoActivity did not open")
+# Save a timestamp in the actual video player, then use the saved row to seek.
+bookmark = "العلامات الزمنية"
+doc = wait_for(bookmark)
+tap(doc, bookmark)
+doc = wait_for("إضافة علامة", "لا توجد علامات لهذا المقطع.")
+tap(doc, "إضافة علامة")
+doc = wait_for("علامة جديدة", "اسم العلامة", "حفظ")
+tap(doc, "اسم العلامة")
+adb("shell", "input", "text", "SceneQA")
+doc = wait_for("حفظ")
+tap(doc, "حفظ")
+doc = wait_for("الانتقال إلى SceneQA", "حذف العلامة")
+tap(doc, "الانتقال إلى SceneQA")
+wait_for(bookmark)
+print("Video timestamp bookmark creation and jump action passed")
 time.sleep(3)
 adb("shell", "input", "keyevent", 4)
 doc = wait_for("Mira Video", "الرئيسية")
@@ -223,3 +238,75 @@ doc = assert_collapsing_header("عرض بطاقات")
 tap(doc, "عرض بطاقات")
 assert_collapsing_header("عرض قائمة")
 print("Video header collapses and reappears mid-library in both list and grid")
+
+# Complete playback, then open the local series shelf from Home, not the collections menu.
+episodes = ("Mira Show 1x2.mp4", "Mira Show S01E10.mp4", "Mira Show S02E02.mp4")
+for name in episodes:
+    dst = "/storage/emulated/0/Movies/MiraSmoke/" + name
+    adb("shell", f'cp /sdcard/Movies/MiraSmoke/MMplayer-QA.mp4 "{dst}" && ' +
+        f'content call --uri content://media --method scan_file --arg "{dst}" >/dev/null')
+doc = wait_for("الرئيسية", "الإعدادات")
+tap(doc, "الرئيسية")
+for _ in range(5):
+    now = snapshot()
+    if onscreen(now, "مكتبة الفيديو"):
+        break
+    adb("shell", "input", "swipe", 540, 680, 540, 1450, 365)
+doc = find_home_shelf("المسلسلات")
+if not onscreen(doc, "Mira Show"):
+    adb("shell", "input", "swipe", 540, 1350, 540, 1120, 365)
+    doc = wait_for("المسلسلات", "Mira Show")
+assert onscreen(doc, "Mira Show"), "No series card in Home"
+series_y = target(doc, "المسلسلات")[1]
+links = [center(n) for n in doc.iter("node") if matches(n, "عرض الكل")]
+assert links
+x, y = min(links, key=lambda pt: abs(pt[1] - series_y))
+adb("shell", "input", "tap", x, y)
+wait_for("Mira Video", "المسلسلات", *episodes)
+print("Local episode detection, Home series shortcut, and the episode shelf passed")
+
+doc = wait_for("الإعدادات")
+tap(doc, "الإعدادات")
+for _ in range(8):
+    doc = snapshot()
+    if onscreen(doc, "النسخ الاحتياطي المحلي"):
+        break
+    adb("shell", "input", "swipe", 540, 1440, 540, 690, 360)
+else:
+    raise AssertionError("Local backup not found in Settings")
+tap(doc, "النسخ الاحتياطي المحلي")
+wait_for("النسخ الاحتياطي المحلي", "تصدير نسخة محلية", "استيراد نسخة محلية")
+print("Local backup export/import entry points are present")
+
+# Create an audio fixture through MediaStore and confirm the full audio player exposes the same feature.
+import tempfile
+import wave
+with tempfile.TemporaryDirectory() as folder:
+    wav = Path(folder) / "MiraBookmarkQA.wav"
+    with wave.open(str(wav), "wb") as clip:
+        clip.setnchannels(1)
+        clip.setsampwidth(2)
+        clip.setframerate(8_000)
+        clip.writeframes(b"\0" * 480_000)
+    adb("shell", "mkdir", "-p", "/sdcard/Music/MiraSmoke")
+    adb("push", wav, "/sdcard/Music/MiraSmoke/MiraBookmarkQA.wav")
+adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file",
+    "--arg", "/storage/emulated/0/Music/MiraSmoke/MiraBookmarkQA.wav")
+adb("shell", "am", "force-stop", PACKAGE)
+assert "Status: ok" in adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+doc = wait_for("الموسيقى")
+tap(doc, "الموسيقى")
+for _ in range(14):
+    doc = snapshot()
+    found = [n.get("text") for n in doc.iter("node") if n.get("text", "").startswith("MiraBookmarkQA")]
+    if found:
+        break
+    time.sleep(1)
+else:
+    raise AssertionError("Audio fixture did not appear")
+tap(doc, found[0])
+time.sleep(.75)
+doc = wait_for(found[0])
+tap(doc, found[0])
+wait_for("قيد التشغيل", bookmark)
+print("Timestamp bookmarks are available in the full audio player")

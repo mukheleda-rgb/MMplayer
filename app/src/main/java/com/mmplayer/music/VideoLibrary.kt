@@ -101,6 +101,7 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
     var deleting by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var addingToLists by remember { mutableStateOf<List<String>>(emptyList()) }
     var shelf by rememberSaveable { mutableStateOf(VideoShelf.ALL) }
+    var selectedSeries by rememberSaveable { mutableStateOf<String?>(null) }
     var explicitShelfSort by rememberSaveable { mutableStateOf(false) }
     var activePlaylist by rememberSaveable { mutableStateOf<String?>(null) }
     var collectionsOpen by remember { mutableStateOf(false) }
@@ -112,6 +113,7 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
     }
     fun openShelf(next: VideoShelf, resetSearch: Boolean = false) {
         shelf = next
+        selectedSeries = null
         activePlaylist = null
         folder = null
         explicitShelfSort = false
@@ -195,9 +197,13 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
         }
     }
     val list=result?.getOrNull().orEmpty()
+    val series = remember(list) { groupLocalVideoSeries(list) { it.title } }
+    val activeSeries = series.firstOrNull { it.id == selectedSeries } ?: series.firstOrNull()
+    val seriesVideos = remember(activeSeries) { activeSeries?.episodes?.map { it.item }.orEmpty() }
     val statistics by rememberVideoStats()
     val resumeKeys = if (shelf == VideoShelf.CONTINUE) checkpoints.toMap() else emptyMap()
-    val filtered = remember(list, query, folder, sort, activePlaylist, playlists, shelf, favorites, statistics, resumeKeys, explicitShelfSort) {
+    val filtered = remember(list, query, folder, sort, activePlaylist, playlists, shelf, favorites, statistics, resumeKeys, explicitShelfSort, seriesVideos) {
+        if (shelf == VideoShelf.SERIES) return@remember seriesVideos.filter { it.title.contains(query.trim(), ignoreCase = true) || activeSeries?.title?.contains(query.trim(), ignoreCase = true) == true }
         val playlistKeys = activePlaylist?.let { playlists[it].orEmpty() }
         val membership = playlistKeys?.toSet()
         val matching = list.filter {
@@ -228,7 +234,7 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
     }
     val selectedSet = remember(selected) { selected.toSet() }
     val selectedVideos = remember(list, selectedSet) { list.filter { it.uri.toString() in selectedSet } }
-    val queue = remember(filtered) { filtered.map { it.uri } }
+    val queue = remember(filtered, shelf, seriesVideos) { (if (shelf == VideoShelf.SERIES) seriesVideos else filtered).map { it.uri } }
     val queueIndices = remember(queue) { queue.withIndex().associate { it.value to it.index } }
     val folders = remember(list) { list.map { it.folder }.filter { it.isNotBlank() }.distinct().sorted() }
     val contentColor = MaterialTheme.colorScheme.onSurface
@@ -288,7 +294,7 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
                                 if (grid) tr("عرض قائمة", "List view") else tr("عرض بطاقات", "Cards view"))
                         }
                         Box {
-                            IconButton(onClick = { sortOpen = true }) {
+                            IconButton(enabled = shelf != VideoShelf.SERIES, onClick = { sortOpen = true }) {
                                 Icon(Icons.Rounded.Sort, tr("الترتيب: ", "Sort: ") +
                                     if (shelf != VideoShelf.ALL && !explicitShelfSort) shelf.title(ar) else sortName(sort))
                             }
@@ -306,7 +312,7 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
                             }
                         }
                         Box {
-                            IconButton(onClick = { foldersOpen = true }) {
+                            IconButton(enabled = shelf != VideoShelf.SERIES, onClick = { foldersOpen = true }) {
                                 Icon(Icons.Rounded.FolderOpen,
                                     tr("المجلدات: ", "Folders: ") + (folder ?: tr("الكل", "All")),
                                     tint = if (folder == null) contentColor else MaterialTheme.colorScheme.primary)
@@ -351,6 +357,17 @@ internal fun listVideos(ctx:Context):List<DeviceVideo> {
                 if (granted) {
                     if (activePlaylist != null || shelf != VideoShelf.ALL)
                         Text(activePlaylist ?: shelf.title(ar), style = MaterialTheme.typography.labelMedium)
+                    if (shelf == VideoShelf.SERIES) {
+                        if (series.isEmpty()) Text(tr("لا توجد ملفات حلقات معرّفة", "No recognized episode files"))
+                        else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            series.forEach { show ->
+                                FilterChip(selected = activeSeries?.id == show.id,
+                                    onClick = { selectedSeries = show.id; query = ""; cancelSelection() },
+                                    label = { Text(show.title, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                            }
+                        }
+                    }
                     if (selectionMode) {
                         val shown = remember(filtered) { filtered.map { it.uri.toString() }.toSet() }
                         val all = shown.isNotEmpty() && selectedSet.containsAll(shown)

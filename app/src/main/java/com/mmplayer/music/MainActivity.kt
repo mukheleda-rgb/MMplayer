@@ -1813,7 +1813,8 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
         detectDragGestures(onDragEnd = { if (dy > 85) close() else if (dx < -60) next() else if (dx > 60) previous(); dx = 0f; dy = 0f }) { change, d -> dx += d.x; dy += d.y; change.consume() }
     }.padding(horizontal = 20.dp).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(42.dp).height(5.dp).clip(CircleShape).background(Color.Gray)) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = close) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color.White) }; Text(if (ar) "قيد التشغيل" else "Now playing", color = th.primaryText, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center); Spacer(Modifier.width(48.dp)) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = close) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color.White) }; Text(if (ar) "قيد التشغيل" else "Now playing", color = th.primaryText, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center); TimestampBookmarkButton(track.uri, video = false, ar = ar, durationMs = track.duration,
+            readPositionMs = { currentPositionMs.value }, onSeek = seekTo, enabled = track.duration > 0L, tint = playerAccent) }
         Spacer(Modifier.weight(0.3f))
         AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "player-carousel") { shownTrack ->
             val carouselIndex = queue.indexOfFirst { it.id == shownTrack.id }.let { if (it < 0) 0 else it }

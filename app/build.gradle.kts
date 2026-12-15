@@ -13,8 +13,8 @@ android {
         manifestPlaceholders["appLabel"] = if (videoTabsPreview) "MMplayer Toolbar Preview" else "MIRA"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = if (videoTabsPreview) "0.2.13-preview" else "0.2.13"
+        versionCode = 16
+        versionName = if (videoTabsPreview) "0.2.14-preview" else "0.2.14"
     }
     buildTypes {
         release {
@@ -47,6 +47,7 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     implementation("io.coil-kt:coil-compose:2.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

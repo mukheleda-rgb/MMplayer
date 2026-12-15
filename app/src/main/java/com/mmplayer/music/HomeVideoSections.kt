@@ -24,6 +24,8 @@ internal class HomeVideoSections(
     val count: Int,
     val shelves: Map<VideoShelf, List<DeviceVideo>>,
     val checkpoints: Map<String, Long>,
+    val series: List<LocalVideoSeries<DeviceVideo>>,
+    val stats: Map<String, VideoPlayStat>,
 )
 
 @Composable
@@ -35,7 +37,8 @@ internal fun rememberHomeVideoSections(): HomeVideoSections {
     val resume = remember(ctx) { ctx.getSharedPreferences(VIDEO_RESUME_PREFS, Context.MODE_PRIVATE) }
     val favorites by rememberVideoPreference(settings) { getStringSet("video_favorites", emptySet()).orEmpty().toSet() }
     val checkpoints by rememberVideoPreference(resume) { all.mapNotNull { (key, value) -> (value as? Long)?.let { key to it } }.toMap() }
-    return remember(videos, stats, favorites, checkpoints) {
+    val localSeries = remember(videos) { groupLocalVideoSeries(videos) { it.title } }
+    return remember(videos, stats, favorites, checkpoints, localSeries) {
         val byUri = videos.associateBy { it.uri.toString() }
         val allUris = byUri.keys.toList()
         val resumable = byUri.filter { (uri, video) ->
@@ -46,7 +49,7 @@ internal fun rememberHomeVideoSections(): HomeVideoSections {
             VideoShelf.FAVORITES, VideoShelf.MIX).associateWith { shelf ->
             rankVideoUris(allUris, shelf, stats, favorites, resumable).take(10).mapNotNull(byUri::get)
         }
-        HomeVideoSections(videos.size, shelves, checkpoints)
+        HomeVideoSections(videos.size, shelves, checkpoints, localSeries, stats)
     }
 }
 
@@ -65,6 +68,45 @@ internal fun LazyListScope.homeVideoShelves(
     data: HomeVideoSections, ar: Boolean, theme: AppTheme, color: Color, circular: Boolean,
     onSection: (VideoShelf) -> Unit, onPlay: (List<Uri>, Int) -> Unit,
 ) {
+    if (data.series.isNotEmpty()) item(key = "home-video-series") {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(VideoShelf.SERIES.title(ar), Modifier.weight(1f), color = theme.primaryText,
+                fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { onSection(VideoShelf.SERIES) }) {
+                Text(if (ar) "عرض الكل" else "See all", color = theme.accent)
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(data.series, key = { it.id }) { show ->
+                val next = remember(show, data.checkpoints, data.stats) {
+                    nextLocalSeriesEpisode(show.episodes,
+                        checkpoint = { data.checkpoints[videoResumeKey(it.uri.toString())] ?: 0L },
+                        lastPlayed = { data.stats[it.uri.toString()]?.lastPlayed ?: 0L })
+                }
+                val episode = show.episodes[next ?: 0]
+                val queue = remember(show) { show.episodes.map { it.item.uri } }
+                val saved = data.checkpoints[videoResumeKey(episode.item.uri.toString())] ?: 0L
+                Card(onClick = { if (next == null) onSection(VideoShelf.SERIES) else onPlay(queue, next) },
+                    modifier = Modifier.width(156.dp), shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = color)) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        VideoThumb(episode.item.uri, Modifier.fillMaxWidth().height(75.dp), circular)
+                        Text(show.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = theme.primaryText)
+                        val label = if (next == null) {
+                            if (ar) "مكتمل" else "Completed"
+                        } else {
+                            val action = if (saved > 0L) {
+                                if (ar) "استكمال" else "Resume"
+                            } else if (ar) "تشغيل" else "Play"
+                            if (ar) "$action · موسم ${episode.season} حلقة ${episode.episode}"
+                            else "$action · S${episode.season} E${episode.episode}"
+                        }
+                        Text(label, color = theme.secondaryText, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
     data.shelves.forEach { (shelf, videos) ->
         if (videos.isNotEmpty()) item(key = "home-video-${shelf.name}") {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically,

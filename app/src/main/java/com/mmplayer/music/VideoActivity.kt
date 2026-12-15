@@ -375,6 +375,15 @@ class VideoActivity : ComponentActivity() {
                     if(library)tr("رجوع","Back")else tr("المكتبة","Library"),enabled=!busy&&!saving){
                     if(library)finish()else leavePlayback()
                 }
+                val active = source
+                if (floatingPlayback && active != null && pendingResume == null) {
+                    TimestampBookmarkButton(active, video = !sourceAudio, ar = ar, durationMs = duration,
+                        readPositionMs = { p.currentPosition }, onSeek = { target ->
+                            if (p.currentMediaItem?.localConfiguration?.uri == active) {
+                                p.seekTo(target); position = target
+                            }
+                        }, enabled = duration > 0L && !busy && !saving, tint = Color.White)
+                }
                 VideoIconButton(Icons.Rounded.FolderOpen,tr("فتح ملف","Open file"),enabled=!busy&&!saving){
                     picker.launch(arrayOf("video/*","audio/*"))
                 }

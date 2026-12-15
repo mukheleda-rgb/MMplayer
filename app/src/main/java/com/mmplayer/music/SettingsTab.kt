@@ -39,6 +39,7 @@ internal fun SettingsTab(th: AppTheme, ar: Boolean, cardAlpha: Float, gridCardCo
     val primaryText = th.primaryText
     val secondaryText = th.secondaryText
     fun tr(a: String, e: String) = if (ar) a else e
+    val openLocalBackup = localBackupAction(ar)
 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
 Text(tr("الإعدادات", "Settings"), color = primaryText, fontWeight = FontWeight.Bold, fontSize = 26.sp, modifier = Modifier.padding(bottom = 12.dp))
 SettingsCategoryCard(tr("المظهر واللغة", "Appearance & language"), tr("اختيار اللغة ولون التطبيق والثيم", "Choose language, app color and theme"), Icons.Rounded.Palette, th, cardAlpha, gridCardColor) { onSection("appearance") }
@@ -46,6 +47,7 @@ SettingsCategoryCard(tr("عرض المكتبة", "Library display"), tr("قائ�
 SettingsCategoryCard(tr("الخلفيات والمؤثرات", "Backgrounds & effects"), tr("خلفية لكل تبويب أو خلفية مشتركة أو بانورامية", "Per-tab, shared or panoramic backgrounds"), Icons.Rounded.Wallpaper, th, cardAlpha, gridCardColor) { onSection("backgrounds") }
 SettingsCategoryCard(tr("ترتيب التبويبات", "Tab order"), tr("تغيير مواقع التبويبات والسحب بينها", "Reorder navigation and swipe pages"), Icons.Rounded.SwapVert, th, cardAlpha, gridCardColor) { onSection("navigation") }
 SettingsCategoryCard(tr("الصوت والتشغيل", "Audio & playback"), tr("الموازن الصوتي والتكرار والتشغيل العشوائي", "Equalizer, repeat and shuffle"), Icons.Rounded.Equalizer, th, cardAlpha, gridCardColor) { onSection("playback") }
+SettingsCategoryCard(tr("النسخ الاحتياطي المحلي", "Local backup"), tr("حفظ القوائم والمفضلة والسجل واستعادتها بدون سحابة", "Save and restore playlists, favorites and history without cloud sync"), Icons.Rounded.Save, th, cardAlpha, gridCardColor) { openLocalBackup() }
 SettingsCategoryCard(tr("مكتبة الصوت", "Audio library"), tr("تحديث وفحص ملفات الصوت في الهاتف", "Refresh and scan audio files on your phone"), Icons.Rounded.LibraryMusic, th, cardAlpha, gridCardColor) { refresh() }
 }
 }
