@@ -1,4 +1,5 @@
 """Smoke-test the installed video tabs Preview from its launcher using uiautomator."""
+from pathlib import Path
 import re
 import subprocess
 import time
@@ -55,10 +56,16 @@ def swipe_towards(doc, current_key, next_key):
 
 assert "Status: ok" in adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 doc = wait_for("الفيديو", "الإعدادات", "قوائمي")
+Path("nav-style-screenshots").mkdir(exist_ok=True)
+with Path("nav-style-screenshots/ocean-home.png").open("wb") as out:
+    subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=out, check=True, timeout=25)
 tap(doc, "قوائمي")
 doc = wait_for("قوائم التشغيل", "الفيديو")
 swipe_towards(doc, "قوائمي", "الفيديو")
 doc = wait_for("Mira Video", "فتح ملف", "تحرير ملف")
+time.sleep(.35)
+with Path("nav-style-screenshots/ocean-video.png").open("wb") as out:
+    subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=out, check=True, timeout=25)
 tap(doc, "الإعدادات")
 doc = wait_for("ترتيب التبويبات")
 tap(doc, "ترتيب التبويبات")

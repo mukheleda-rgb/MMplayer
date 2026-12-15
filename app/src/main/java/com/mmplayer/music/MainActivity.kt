@@ -977,26 +977,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                         IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.KeyboardArrowUp, null, tint = Color.White) }
                     }
                     }
-                    NavigationBar(containerColor = th.panel) {
-                        tabKeys.forEach { key ->
-                            val icon = when (key) {
-                                "home" -> Icons.Rounded.Home
-                                "music" -> Icons.Rounded.MusicNote
-                                "quran" -> Icons.Rounded.MenuBook
-                                "lists" -> Icons.Rounded.QueueMusic
-                                "video" -> Icons.Rounded.VideoLibrary
-                                else -> Icons.Rounded.Settings
-                            }
-                            val selectedTab = tabKeys[highlightedPage.coerceIn(tabKeys.indices)] == key
-                            NavigationBarItem(
-                                selected = selectedTab,
-                                onClick = { navigateTo(key) },
-                                icon = { Icon(icon, null, tint = if (selectedTab) th.accent else secondaryText) },
-                                label = { Text(tabLabel(key), fontSize = 10.sp, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontFamily = selectedAppFontFamily) }
-                            )
-                        }
-                    }
+                    MiraTabBar(tabKeys, tabKeys[highlightedPage.coerceIn(tabKeys.indices)], th, selectedAppFontFamily,
+                        tabLabel = ::tabLabel, onTab = ::navigateTo)
                 }
             }) { pad ->
                 BoxWithConstraints(Modifier.fillMaxSize().padding(pad).clipToBounds().background(th.bg)) {

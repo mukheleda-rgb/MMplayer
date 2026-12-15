@@ -97,6 +97,13 @@ jobs:
           adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/Movies/MiraSmoke/MMplayer-QA.mp4
           adb shell content query --uri content://media/external/video/media --projection _display_name | grep 'MMplayer-QA.mp4'
           python3 .github/scripts/video-tabs-smoke.py
+      - name: Save tab bar visual snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MMplayer-tab-bar-screenshots
+          path: nav-style-screenshots/*.png
+          if-no-files-found: ignore
       - name: Collect smoke-test diagnostics
         if: failure()
         run: |
