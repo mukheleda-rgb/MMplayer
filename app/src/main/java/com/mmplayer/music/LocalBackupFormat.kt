@@ -28,7 +28,13 @@ internal fun <T> matchBackupMedia(key: BackupMediaKey, candidates: List<Pair<Bac
     return matching.singleOrNull { it.first.folder.equals(key.folder, ignoreCase = true) }?.second
 }
 internal fun <K, T> mergeBackupLists(local: Map<K, List<T>>, incoming: Map<K, List<T>>): Map<K, List<T>> =
-    local.toMutableMap().apply { incoming.forEach { (name, items) -> put(name, (get(name).orEmpty() + items).distinct()) } }
+    local.toMutableMap().apply {
+        incoming.forEach { (name, items) ->
+            val existing = get(name).orEmpty()
+            val seen = existing.toMutableSet()
+            put(name, existing + items.filter(seen::add))
+        }
+    }
 
 private val appearanceChoices = mapOf(
     "lang" to setOf("ar", "en"), "theme_mode" to setOf("light", "dark", "system"),

@@ -37,10 +37,10 @@ private fun installedMedia(context: Context, video: Boolean): List<InstalledMedi
 private fun prefsList(value: String?): List<Long> = runCatching {
     val a = JSONArray(value ?: "[]"); (0 until a.length()).map { a.getLong(it) }
 }.getOrDefault(emptyList())
-private fun <T> prefsLists(raw: String?, item: (JSONArray, Int) -> T): Map<String, List<T>> = runCatching {
+private fun <T> prefsLists(raw: String?, item: (JSONArray, Int) -> T): Map<String, List<T>> {
     val j = JSONObject(raw ?: "{}")
-    j.keys().asSequence().associateWith { key -> val a = j.getJSONArray(key); (0 until a.length()).map { item(a, it) } }
-}.getOrDefault(emptyMap())
+    return j.keys().asSequence().associateWith { key -> val a = j.getJSONArray(key); (0 until a.length()).map { item(a, it) } }
+}
 private fun <T> writeLists(values: Map<String, List<T>>) = JSONObject().apply { values.forEach { (k, v) -> put(k, JSONArray(v)) } }.toString()
 private fun audioCounts(prefs: SharedPreferences): Map<Long, Int> = runCatching {
     val j = JSONObject(prefs.getString("play_counts", "{}") ?: "{}")
@@ -118,7 +118,7 @@ internal object LocalBackupStorage {
         data.media.forEachIndexed { index, row -> matched[index]?.let { item ->
             if (!item.key.video) {
                 if (row.favorite) audioFav.add(item.id)
-                if (row.count > 0) currentCounts[item.id] = maxOf(currentCounts[item.id] ?: 0, row.count)
+                if (row.count > 0) currentCounts[item.id] = maxOf(currentCounts[item.id] ?: 0, row.count.coerceAtMost(Int.MAX_VALUE - 1))
                 if (row.recent >= 0) incomingRecent.add(row.recent to item.id)
                 if (row.last && !haveLastAudio) {
                     prefsEdit.putLong("last_track_id", item.id).putLong("last_position_ms", row.position.coerceIn(0L, item.key.duration))

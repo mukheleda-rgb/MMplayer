@@ -2,6 +2,7 @@ package com.mmplayer.music
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.ContextWrapper
 import android.net.Uri
 import android.widget.Toast
@@ -61,10 +62,20 @@ internal fun localBackupAction(ar: Boolean): () -> Unit {
             } finally { busy = false }
         }
     }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) run(false) { LocalBackupStorage.export(context, uri) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) run(false) { LocalBackupStorage.export(context, uri) }
     }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) pending = uri }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) pending = result.data?.data
+    }
+    fun localDocument(action: String, mimeType: String) = Intent(action).addCategory(Intent.CATEGORY_OPENABLE)
+        .setType(mimeType).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+    fun launchDocument(action: () -> Unit) {
+        try { action() } catch (_: android.content.ActivityNotFoundException) {
+            message = tr("منتقي الملفات غير متاح على هذا الجهاز.", "A file picker is not available on this device.")
+        }
+    }
     if (show && pending == null) {
         AlertDialog(onDismissRequest = { if (!busy) show = false },
             title = { Text(tr("النسخ الاحتياطي المحلي", "Local backup")) },
@@ -72,8 +83,10 @@ internal fun localBackupAction(ar: Boolean): () -> Unit {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("احفظ القوائم والمفضلة وسجل التشغيل وإعدادات المظهر في ملف JSON على جهازك. الملف غير مشفّر ولا يحتوي على المقاطع أو الصور أو الخطوط المستوردة.",
                         "Save playlists, favorites, playback history and appearance in a local JSON file. It is not encrypted and does not contain media, images, or imported fonts."))
-                    OutlinedButton(onClick = { exporter.launch("MMplayer-backup.json") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("تصدير نسخة محلية", "Export local backup")) }
-                    OutlinedButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("استيراد نسخة محلية", "Import local backup")) }
+                    OutlinedButton(onClick = { launchDocument { exporter.launch(localDocument(Intent.ACTION_CREATE_DOCUMENT, "application/json")
+                        .putExtra(Intent.EXTRA_TITLE, "MMplayer-backup.json")) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("تصدير نسخة محلية", "Export local backup")) }
+                    OutlinedButton(onClick = { launchDocument { importer.launch(localDocument(Intent.ACTION_OPEN_DOCUMENT, "*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))) } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("استيراد نسخة محلية", "Import local backup")) }
                     if (busy) CircularProgressIndicator()
                     if (message.isNotBlank()) Text(message)
                 }
