@@ -85,9 +85,12 @@ jobs:
           adb shell wm size 1080x1920
           adb shell wm density 420
           adb shell settings put system screen_off_timeout 1800000
+      - name: Verify bundled wallpapers on the optimized standard APK
+        run: |
+          adb install --no-streaming -g standard-apk/app-release.apk
+          python3 .github/scripts/wallpaper-smoke.py
       - name: Verify tab drag, video menu and selection on the optimized Preview
         run: |
-          adb install --no-streaming standard-apk/app-release.apk
           adb install --no-streaming -g preview-apk/app-release.apk
           adb shell pm path com.mmplayer.music | grep -q '^package:'
           adb shell pm path com.mmplayer.music.preview.toolbar | grep -q '^package:'

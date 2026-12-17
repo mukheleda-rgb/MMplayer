@@ -743,8 +743,19 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     LaunchedEffect(Unit) { if (!prefs.getBoolean("player_theme_default_3d_v1", false)) { playerTheme = "3d"; prefs.edit().putString("player_theme", "3d").putBoolean("player_theme_default_3d_v1", true).apply() } }
     var backgroundMode by remember { mutableStateOf((prefs.getString("background_mode", "per_tab") ?: "per_tab").let { if (it == "continuous") "panoramic" else it }) }
     var globalBackground by remember { mutableStateOf(prefs.getString("global_background", "") ?: "") }
+    var builtInWallpaperSource by remember { mutableStateOf(prefs.getString(WALLPAPER_SOURCE, null)) }
+    var builtInWallpaperHue by remember {
+        mutableIntStateOf(prefs.getInt(WALLPAPER_FILTER, 0).takeIf { it in wallpaperHues } ?: 0)
+    }
+    fun chooseBuiltInWallpaper(wallpaper: BuiltInWallpaper?) {
+        val source = wallpaper?.key ?: CUSTOM_WALLPAPER
+        builtInWallpaperSource = source
+        prefs.edit().putString(WALLPAPER_SOURCE, source).apply()
+    }
+
     var panoramaVerticalPosition by remember { mutableFloatStateOf(prefs.getFloat("panorama_vertical_position", 0.5f).coerceIn(0f, 1f)) }
     var globalBackgroundDim by remember { mutableFloatStateOf(prefs.getFloat("global_background_dim", 0.68f).coerceIn(0f, 0.96f)) }
+    var hasGlobalBackgroundDim by remember { mutableStateOf(prefs.contains("global_background_dim")) }
     var globalBackgroundBlur by remember { mutableFloatStateOf(prefs.getFloat("global_background_blur", 0f).coerceIn(0f, 24f)) }
     var backgroundPickerTab by remember { mutableStateOf("home") }
     var tabKeys by remember { mutableStateOf(readTabOrder(prefs.getString("tab_order_v1", null))) }
@@ -796,6 +807,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            chooseBuiltInWallpaper(null)
             if (backgroundPickerTab == "global") {
                 globalBackground = uri.toString()
                 prefs.edit().putString("global_background", uri.toString()).apply()
@@ -840,11 +852,18 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     val manualRanks = remember(manual) { firstRanks(manual) }
     val recentTracks = remember(visibleTracks) { visibleTracks.sortedByDescending { it.added }.take(10) }
     val popularTracks = remember(visibleTracks, playCounts) { visibleTracks.filter { (playCounts[it.id] ?: 0) > 0 }.sortedByDescending { playCounts[it.id] ?: 0 }.take(10) }
-    val isSharedBackground = backgroundMode in setOf("same", "panoramic", "continuous") && globalBackground.isNotBlank()
+    val builtInWallpaper = resolveBuiltInWallpaper(
+        source = builtInWallpaperSource,
+        mode = backgroundMode.takeIf { prefs.contains("background_mode") }.orEmpty(),
+        globalUri = globalBackground,
+        tabUris = tabBackgrounds.values,
+    )
+    val isCustomSharedBackground = backgroundMode in setOf("same", "panoramic", "continuous") && globalBackground.isNotBlank()
+    val isSharedBackground = builtInWallpaper != null || isCustomSharedBackground
     val isPanoramic = backgroundMode == "panoramic" || backgroundMode == "continuous"
-    val sampledGlobal by produceState<Color?>(null, isSharedBackground, globalBackground, gridCardColorMode) {
+    val sampledGlobal by produceState<Color?>(null, isCustomSharedBackground, globalBackground, gridCardColorMode) {
         value = null
-        if (isSharedBackground && gridCardColorMode == "background") value = sampledBackgroundColor(ctx, globalBackground)
+        if (isCustomSharedBackground && gridCardColorMode == "background") value = sampledBackgroundColor(ctx, globalBackground)
     }
     val darkMode = when (themeMode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
     val baseTheme = appThemes[themeNo]
@@ -982,7 +1001,19 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                 }
             }) { pad ->
                 BoxWithConstraints(Modifier.fillMaxSize().padding(pad).clipToBounds().background(th.bg)) {
-                    if (isSharedBackground) {
+                    if (builtInWallpaper != null) {
+                        AsyncImage(
+                            model = builtInWallpaper.drawable,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            colorFilter = builtInWallpaperFilter(builtInWallpaperHue),
+                            modifier = Modifier.matchParentSize().backgroundBlur(globalBackgroundBlur),
+                        )
+                        val dim = if (hasGlobalBackgroundDim) globalBackgroundDim else .35f
+                        val scrim = if (darkMode) Color.Black.copy(alpha = dim)
+                            else th.bg.copy(alpha = .88f + .12f * dim)
+                        Box(Modifier.matchParentSize().background(scrim))
+                    } else if (isCustomSharedBackground) {
                         val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
                         val bigWidth = maxWidth * tabKeys.size
                         val model = rememberBackgroundRequest(globalBackground, maxWidth, maxHeight, if (isPanoramic) tabKeys.size else 1)
@@ -1017,7 +1048,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                     val gridCardColor = when (gridCardColorMode) {
                         "theme" -> baseTh.panel
                         "custom" -> Color(gridCardCustomColor)
-                        else -> (if (isSharedBackground) sampledGlobal else sampledPerTab) ?: baseTh.panel
+                        else -> (if (builtInWallpaper != null) null else if (isCustomSharedBackground) sampledGlobal else sampledPerTab) ?: baseTh.panel
                     }
                     val cardAlpha = if (cardTransparencyEnabled) gridCardAlpha else 1f
                     Box(Modifier.fillMaxSize().clipToBounds().background(if (isSharedBackground) Color.Transparent else th.bg)) {
@@ -1261,6 +1292,13 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             Text(tr("يمكنك تحديد عدة ملفات من المكتبة ثم إنشاء قائمة تشغيل منها.", "Select multiple tracks in the library to create a playlist."), color = secondaryText, fontSize = 12.sp)
                         }
                         "backgrounds" -> {
+                            BuiltInWallpaperSettings(
+                                builtInWallpaper, builtInWallpaperHue, th, ::tr, ::chooseBuiltInWallpaper
+                            ) { hue ->
+                                builtInWallpaperHue = hue
+                                prefs.edit().putInt(WALLPAPER_FILTER, hue).apply()
+                            }
+                            Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                             Text(tr("تأثير اسم MIRA", "MIRA logo effect"), color = th.accent, fontWeight = FontWeight.Bold)
                             listOf(
                                 "aurora" to tr("الشفق والموجات والنقاط", "Aurora waves & particles"),
@@ -1276,16 +1314,30 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             Divider(Modifier.padding(vertical = 10.dp), color = th.second.copy(alpha = .25f))
                             Text(tr("طريقة تطبيق الخلفية", "Background layout"), color = th.accent, fontWeight = FontWeight.Bold)
                             listOf("per_tab" to tr("خلفية لكل تبويب", "Background per tab"), "same" to tr("خلفية تطبيق واحد", "One app background"), "panoramic" to tr("خلفية بانورامية", "Panoramic background")).forEach { (value, label) ->
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (backgroundMode == value) th.accent.copy(alpha = .14f) else Color.Transparent).clickable { backgroundMode = value; prefs.edit().putString("background_mode", value).apply() }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (backgroundMode == value) th.accent.copy(alpha = .14f) else Color.Transparent).clickable {
+                                    backgroundMode = value
+                                    chooseBuiltInWallpaper(null)
+                                    prefs.edit().putString("background_mode", value).apply()
+                                }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(label, color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
                                     if (backgroundMode == value) Icon(Icons.Rounded.CheckCircle, null, tint = th.accent)
                                 }
                             }
-                            if (backgroundMode != "per_tab") {
+                            if (builtInWallpaper != null || backgroundMode != "per_tab") {
                                 Text(tr("تعتيم الخلفية العامة", "Global background dim"), color = primaryText, fontSize = 12.sp)
-                                Slider(value = globalBackgroundDim, onValueChange = { globalBackgroundDim = it; prefs.edit().putFloat("global_background_dim", it).apply() }, valueRange = 0f..0.96f)
+                                Slider(
+                                    value = if (builtInWallpaper != null && !hasGlobalBackgroundDim) .35f else globalBackgroundDim,
+                                    onValueChange = {
+                                        globalBackgroundDim = it
+                                        hasGlobalBackgroundDim = true
+                                        prefs.edit().putFloat("global_background_dim", it).apply()
+                                    },
+                                    valueRange = 0f..0.96f,
+                                )
                                 Text(tr("التمويه للخلفية العامة", "Global background blur"), color = primaryText, fontSize = 12.sp)
                                 Slider(value = globalBackgroundBlur, onValueChange = { globalBackgroundBlur = it; prefs.edit().putFloat("global_background_blur", it).apply() }, valueRange = 0f..24f)
+                            }
+                            if (backgroundMode != "per_tab") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (globalBackground.isBlank()) tr("لم يتم اختيار الخلفية", "No background selected") else tr("تم اختيار الخلفية", "Background selected"), color = primaryText, modifier = Modifier.weight(1f), fontSize = 12.sp)
                                     TextButton(onClick = { backgroundPickerTab = "global"; backgroundPicker.launch(arrayOf("image/*")) }) { Text(tr("اختيار الصورة", "Choose image")) }

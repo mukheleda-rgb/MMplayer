@@ -43,12 +43,15 @@ private val appearanceChoices = mapOf(
     "app_font_choice" to setOf("default", "serif", "mono", "cursive", "condensed"),
     "grid_card_color_mode" to setOf("background", "theme", "custom"),
     "background_mode" to setOf("per_tab", "same", "panoramic"),
+    WALLPAPER_SOURCE to BuiltInWallpaper.entries.map { it.key }.toSet() + CUSTOM_WALLPAPER,
     "video_sort" to setOf("newest", "name", "duration", "size"),
     "player_theme" to setOf("3d", "glass", "neon", "cinematic", "wave", "minimal", "cassette", "vinyl", "luxury", "ambient"),
     "player_effect" to setOf("off", "none", "glow", "slide", "rise", "drop", "softzoom", "blur", "bounce", "ripple", "shutter", "fade", "accordion", "3d", "stack"),
 )
 internal fun backupAppearance(values: Map<String, *>): Map<String, Any> = buildMap {
     appearanceChoices.forEach { (k, allowed) -> (values[k] as? String)?.takeIf { it in allowed }?.let { put(k, it) } }
+    (values[WALLPAPER_FILTER] as? Number)?.toDouble()
+        ?.takeIf { it % 1 == 0.0 && it.toInt() in wallpaperHues }?.let { put(WALLPAPER_FILTER, it.toInt()) }
     (values["theme"] as? Number)?.toDouble()?.takeIf { it % 1 == 0.0 && it in 0.0..9.0 }?.let { put("theme", it.toInt()) }
     (values["grid_card_custom_color"] as? Number)?.toLong()?.takeIf { it in 0L..0xffffffffL }?.let { put("grid_card_custom_color", it) }
     listOf("video_cards", "card_transparency_enabled").forEach { k -> (values[k] as? Boolean)?.let { put(k, it) } }

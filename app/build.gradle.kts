@@ -13,8 +13,8 @@ android {
         manifestPlaceholders["appLabel"] = if (videoTabsPreview) "MMplayer Toolbar Preview" else "MIRA"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = if (videoTabsPreview) "0.2.14-preview" else "0.2.14"
+        versionCode = 17
+        versionName = if (videoTabsPreview) "0.2.15-preview" else "0.2.15"
     }
     buildTypes {
         release {
