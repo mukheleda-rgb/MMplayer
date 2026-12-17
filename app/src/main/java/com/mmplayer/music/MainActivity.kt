@@ -858,6 +858,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
         globalUri = globalBackground,
         tabUris = tabBackgrounds.values,
     )
+    val effectiveGlobalDim = builtInWallpaper?.dim(globalBackgroundDim.takeIf { hasGlobalBackgroundDim })
+        ?: globalBackgroundDim
     val isCustomSharedBackground = backgroundMode in setOf("same", "panoramic", "continuous") && globalBackground.isNotBlank()
     val isSharedBackground = builtInWallpaper != null || isCustomSharedBackground
     val isPanoramic = backgroundMode == "panoramic" || backgroundMode == "continuous"
@@ -1009,9 +1011,8 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             colorFilter = builtInWallpaperFilter(builtInWallpaperHue),
                             modifier = Modifier.matchParentSize().backgroundBlur(globalBackgroundBlur),
                         )
-                        val dim = if (hasGlobalBackgroundDim) globalBackgroundDim else .35f
-                        val scrim = if (darkMode) Color.Black.copy(alpha = dim)
-                            else th.bg.copy(alpha = .88f + .12f * dim)
+                        val scrim = if (darkMode) Color.Black.copy(alpha = effectiveGlobalDim)
+                            else th.bg.copy(alpha = .88f + .12f * effectiveGlobalDim)
                         Box(Modifier.matchParentSize().background(scrim))
                     } else if (isCustomSharedBackground) {
                         val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -1326,7 +1327,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
                             if (builtInWallpaper != null || backgroundMode != "per_tab") {
                                 Text(tr("تعتيم الخلفية العامة", "Global background dim"), color = primaryText, fontSize = 12.sp)
                                 Slider(
-                                    value = if (builtInWallpaper != null && !hasGlobalBackgroundDim) .35f else globalBackgroundDim,
+                                    value = effectiveGlobalDim,
                                     onValueChange = {
                                         globalBackgroundDim = it
                                         hasGlobalBackgroundDim = true

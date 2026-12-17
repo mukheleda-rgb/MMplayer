@@ -42,6 +42,13 @@ class BuiltInWallpaperTest {
         assertTrue(green[1] > green[0] && green[1] > green[2])
     }
 
+    @Test fun brighterPatternsDefaultToMoreDimWithoutOverridingAUserSlider() {
+        val blue = BuiltInWallpaper.BLUE.dim(null)
+        assertTrue(BuiltInWallpaper.WAVES.dim(null) > blue)
+        assertTrue(BuiltInWallpaper.ARCS.dim(null) > blue)
+        BuiltInWallpaper.entries.forEach { assertEquals(.2f, it.dim(.2f), .001f) }
+    }
+
     @Test fun backupOnlyAcceptsKnownWallpaperKeysAndPresets() {
         assertEquals(
             mapOf(WALLPAPER_SOURCE to "waves", WALLPAPER_FILTER to -45),

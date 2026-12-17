@@ -7,10 +7,12 @@ internal const val WALLPAPER_SOURCE = "built_in_wallpaper"
 internal const val WALLPAPER_FILTER = "built_in_wallpaper_hue"
 internal const val CUSTOM_WALLPAPER = "custom"
 
-internal enum class BuiltInWallpaper(val key: String) {
-    BLUE("blue"),
-    WAVES("waves"),
-    ARCS("arcs"),
+internal enum class BuiltInWallpaper(val key: String, private val defaultDim: Float) {
+    BLUE("blue", .35f),
+    WAVES("waves", .52f),
+    ARCS("arcs", .52f);
+
+    fun dim(saved: Float?): Float = saved ?: defaultDim
 }
 
 internal fun resolveBuiltInWallpaper(
