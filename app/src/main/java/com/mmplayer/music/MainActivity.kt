@@ -496,7 +496,7 @@ class MainActivity : ComponentActivity() {
                         val id = c.getLong(idCol)
                         val title = c.getString(titleCol) ?: "Unknown"
                         val artist = c.getString(artistCol) ?: "Unknown artist"
-                        val q = (title + " " + artist).contains(Regex("quran|قرآن|قران|سورة|سوره|تلاوة|تلاوه|عبدالباسط|مشاري|السديس|العفاسي", RegexOption.IGNORE_CASE))
+                        val q = QuranClassification.isQuran(title, artist, c.getString(pathCol).orEmpty())
                         found.add(Track(id, title, artist, ContentUris.withAppendedId(u, id), c.getLong(durationCol), q, c.getLong(albumCol), c.getLong(sizeCol), c.getLong(addedCol), c.getString(pathCol) ?: ""))
                     }
                 }

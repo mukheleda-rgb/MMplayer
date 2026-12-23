@@ -166,8 +166,12 @@ class PlaybackService : MediaLibraryService() {
         val columns = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.DATA
         )
+        val overrides = runCatching {
+            org.json.JSONObject(getSharedPreferences("mmplayer", MODE_PRIVATE).getString("category_overrides", "{}") ?: "{}")
+        }.getOrDefault(org.json.JSONObject())
         return try {
             contentResolver.query(
                 uri,
@@ -179,13 +183,14 @@ class PlaybackService : MediaLibraryService() {
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                 val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                 val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val pathCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val title = cursor.getString(titleCol) ?: "Unknown"
                     val artist = cursor.getString(artistCol) ?: "Unknown artist"
-                    val isQuran = (title + " " + artist).contains(
-                        Regex("quran|قرآن|قران|سورة|سوره|تلاوة|تلاوه|عبدالباسط|مشاري|السديس|العفاسي", RegexOption.IGNORE_CASE)
-                    )
+                    val key = id.toString()
+                    val override = if (overrides.has(key)) overrides.optBoolean(key) else null
+                    val isQuran = QuranClassification.isQuran(title, artist, cursor.getString(pathCol).orEmpty(), override)
                     if (isQuran == quranOnly) result += playableItem(id, title, artist)
                 }
                 result
