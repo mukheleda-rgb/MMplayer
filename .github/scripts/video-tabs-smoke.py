@@ -378,6 +378,98 @@ for _ in range(8):
     adb("shell", "input", "swipe", 540, 850, 540, 1150, 360)
 else:
     raise AssertionError("Invalid MIRA pairing was not validated")
-tap(wait_for("العودة للمشغل"), "العودة للمشغل")
-wait_for("قيد التشغيل", bookmark)
+# Start a synthetic local MIRA receiver on the emulator host. It exercises the
+# real /load and /control HTTP protocol without requiring a physical TV.
+import http.server
+import json
+import threading
+received_commands = []
+received_loads = []
+class FakeMiraReceiver(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/load" and data.get("pin") == "123456" and data.get("url", "").startswith("http://"):
+            received_loads.append(data)
+            reply = {"token": "notification-qa"}
+        elif self.path == "/control" and data.get("token") == "notification-qa":
+            received_commands.append(data.get("command"))
+            reply = {"ok": True}
+        else:
+            self.send_error(400)
+            return
+        raw = json.dumps(reply).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+    def log_message(self, *_):
+        pass
+
+receiver = http.server.ThreadingHTTPServer(("0.0.0.0", 8765), FakeMiraReceiver)
+threading.Thread(target=receiver.serve_forever, daemon=True).start()
+def ensure_visible(label):
+    for _ in range(6):
+        doc = stream_snapshot()
+        if onscreen(doc, label):
+            x, y = target(doc, label)
+            if 100 < y < 1700:
+                return doc
+        adb("shell", "input", "swipe", 540, 1450, 540, 700, 360)
+    raise AssertionError("Missing visible streaming field " + label)
+
+def type_stream_field(label, value):
+    doc = ensure_visible(label)
+    tap(doc, label)
+    adb("shell", "input", "text", value)
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", 4)
+
+def wait_command(command):
+    for _ in range(20):
+        if command in received_commands:
+            return
+        time.sleep(.5)
+    raise AssertionError("Remote control command not received: " + command)
+
+try:
+    type_stream_field("عنوان IP للتلفاز", "10.0.2.2")
+    type_stream_field("رمز الاقتران", "123456")
+    for _ in range(6):
+        doc = stream_snapshot()
+        bounds = actionable_bounds(doc, send_mira)
+        if bounds:
+            x1, y1, x2, y2 = bounds
+            if 100 < y1 < y2 <= 1794:
+                adb("shell", "input", "tap", (x1+x2)//2, (y1+y2)//2)
+                break
+        adb("shell", "input", "swipe", 540, 1450, 540, 700, 360)
+    else:
+        raise AssertionError("Cannot start notification test stream")
+    for _ in range(30):
+        if received_loads and "MIRA TV stream" in adb("shell", "dumpsys", "media_session"):
+            break
+        time.sleep(.5)
+    else:
+        raise AssertionError("Real /load or MIRA media session missing")
+    notification = adb("shell", "dumpsys", "notification", "--noredact")
+    assert "بث MIRA إلى التلفاز" in notification, "Foreground stream notification missing"
+    # Leaving the Activity must not close the source; the OS media session
+    # dispatches commands while the activity is no longer foreground.
+    adb("shell", "input", "keyevent", 3)
+    time.sleep(.7)
+    adb("shell", "cmd", "media_session", "dispatch", "pause")
+    wait_command("pause")
+    adb("shell", "cmd", "media_session", "dispatch", "play")
+    wait_command("play")
+    adb("shell", "cmd", "media_session", "dispatch", "rewind")
+    wait_command("back")
+    adb("shell", "cmd", "media_session", "dispatch", "fast-forward")
+    wait_command("forward")
+    adb("shell", "cmd", "media_session", "dispatch", "stop")
+    wait_command("stop")
+    print("Background MIRA notification/media-session controls reached the fake receiver over actual HTTP")
+finally:
+    receiver.shutdown()
+    receiver.server_close()
 print("Themed native streaming screen, accessible icon actions and MIRA pairing validation passed")

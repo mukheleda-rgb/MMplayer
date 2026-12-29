@@ -39,11 +39,11 @@ android {
         }
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
+        versionCode = 22
         versionName = when {
-            videoTabsPreview -> "0.2.19-preview"
-            stableSideBySide -> "0.2.19"
-            else -> "0.2.19"
+            videoTabsPreview -> "0.2.20-preview"
+            stableSideBySide -> "0.2.20"
+            else -> "0.2.20"
         }
     }
     signingConfigs {

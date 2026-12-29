@@ -97,10 +97,9 @@ class StreamActivity : AppCompatActivity() {
         override fun onMediaError(error: com.google.android.gms.cast.MediaError) {
             if (!StreamSession.googleCast) return
             Log.w(TAG, "Cast receiver reported a media error")
-            StreamSession.stop(this@StreamActivity, disconnectCast = false)
             status = tr(
-                "تعذر تشغيل الملف على التلفاز. جرّب MP4 (H.264/AAC) أو MP3.",
-                "The TV could not play this file. Try MP4 (H.264/AAC) or MP3."
+                "أبلغ التلفاز عن مشكلة في الملف أو الاتصال. جرّب إعادة التشغيل أو صيغة MP4/MP3.",
+                "TV reported a media/network issue. Retry playback or try MP4/MP3."
             )
         }
     }
@@ -217,6 +216,8 @@ class StreamActivity : AppCompatActivity() {
     @Composable
     private fun StreamScreen(th: AppTheme, dark: Boolean) {
         val active by StreamSession.active.collectAsState()
+        val remotePlayback by StreamSession.playback.collectAsState()
+        val feedback by StreamSession.feedback.collectAsState()
         val scheme = if (dark) darkColorScheme(
             primary = th.accent, secondary = th.second, background = th.bg,
             surface = th.panel, onSurface = th.primaryText, onBackground = th.primaryText
@@ -254,7 +255,15 @@ class StreamActivity : AppCompatActivity() {
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(title, color = th.primaryText, style = MaterialTheme.typography.titleMedium)
-                                    Text(status, color = th.secondaryText, style = MaterialTheme.typography.bodyMedium)
+                                    val remoteStatus = when (remotePlayback) {
+                                        StreamPlayback.PLAYING -> tr("يعمل الآن على التلفاز.", "Now playing on TV.")
+                                        StreamPlayback.PAUSED -> tr("البث متوقف مؤقتاً.", "Streaming paused.")
+                                        StreamPlayback.BUFFERING -> tr("جارٍ تحميل الملف…", "Buffering media…")
+                                        StreamPlayback.SUSPENDED -> tr("بانتظار إعادة الاتصال…", "Waiting to reconnect…")
+                                        else -> status
+                                    }
+                                    Text(feedback.ifBlank { remoteStatus }, color = th.secondaryText,
+                                        style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -433,20 +442,20 @@ class StreamActivity : AppCompatActivity() {
         var created: MediaSourceServer? = null
         try {
             val source = withContext(Dispatchers.IO) {
-                val address = lanAddress(app, receiverIp) ?: error(tr(
+                val route = lanRoute(app, receiverIp) ?: error(tr(
                     "اتصل أولاً بشبكة Wi-Fi محلية.", "Connect to local Wi-Fi first."
                 ))
-                MediaSourceServer(address, app, uri, title, video).also {
+                MediaSourceServer(route, app, uri, title, video).also {
                     created = it
                     it.allowedIp = receiverIp.takeIf { restrictPeer }
-                    it.start(5000, false)
+                    it.start(30_000, false)
                 }
             }
             StreamSession.source = source
             ContextCompat.startForegroundService(this, Intent(this, StreamService::class.java))
             return source
         } catch (error: Exception) {
-            created?.stop()
+            created?.closeStream()
             if (StreamSession.source === created) StreamSession.source = null
             throw error
         }
@@ -470,9 +479,17 @@ class StreamActivity : AppCompatActivity() {
                 val source = openSource(ip, restrictPeer = true)
                 val response = withContext(Dispatchers.IO) {
                     miraRequest(ip, targetPort, "load", JSONObject().put("pin", code).put("url", source.url)
-                        .put("title", title.take(200)).put("mime", source.mime).put("position", position))
+                        .put("title", title.take(200)).put("mime", source.mime).put("position", position), source.route.network)
                 }
-                StreamSession.target = MiraTarget(ip, targetPort, response.getString("token"))
+                val target = MiraTarget(ip, targetPort, response.getString("token"), source.route.network)
+                if (StreamSession.source !== source) {
+                    // Stop was tapped while the TV was opening media. Do not attach
+                    // a stale session or leave the receiver playing a dead URL.
+                    withContext(Dispatchers.IO) { runCatching { miraControl(target, "stop") } }
+                    return@launch
+                }
+                StreamSession.target = target
+                StreamSession.updatePlayback(source, StreamPlayback.PLAYING)
                 miraStatus = tr("تم إرسال الملف إلى MIRA TV.", "Media sent to MIRA TV.")
                 status = miraStatus
             } catch (error: CancellationException) {
@@ -523,6 +540,7 @@ class StreamActivity : AppCompatActivity() {
                     busy = false
                     if (StreamSession.source !== source) return@setResultCallback
                     if (result.status.isSuccess) {
+                        StreamSession.updatePlayback(source, StreamPlayback.PLAYING)
                         status = tr("تم إرسال الملف إلى Cast.", "Media sent to Cast.")
                     } else {
                         // Rejecting a media item is not a transport disconnect.
@@ -554,47 +572,7 @@ class StreamActivity : AppCompatActivity() {
     }
 
     private fun control(command: String) {
-        if (busy) return
-        val target = StreamSession.target
-        if (target != null) {
-            busy = true
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { miraControl(target, command) }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    Log.w(TAG, "MIRA control failed", error)
-                    status = tr("فقد الاتصال بتطبيق استقبال MIRA TV.", "MIRA receiver connection lost.")
-                } finally {
-                    busy = false
-                }
-            }
-        } else if (StreamSession.googleCast) {
-            val client = observedClient
-            if (!castReady || client == null) {
-                status = tr("اتصال Cast غير جاهز؛ انتظر إعادة الاتصال.", "Cast is not ready; wait for reconnection.")
-                return
-            }
-            runCatching {
-                when (command) {
-                    "play" -> client.play()
-                    "pause" -> client.pause()
-                    "back" -> client.seek((client.approximateStreamPosition - 10000).coerceAtLeast(0))
-                    "forward" -> client.seek((client.approximateStreamPosition + 10000)
-                        .coerceAtMost(client.streamDuration.takeIf { it > 0 } ?: Long.MAX_VALUE))
-                    else -> client.stop()
-                }.setResultCallback { result ->
-                    if (!result.status.isSuccess) {
-                        status = tr("تعذر تنفيذ أمر Cast (رمز ${result.status.statusCode}).",
-                            "Cast control failed (code ${result.status.statusCode}).")
-                    }
-                }
-            }.onFailure {
-                Log.w(TAG, "Cast control failed", it)
-                status = tr("تعذر التحكم بجهاز Cast.", "Cast control failed.")
-            }
-        }
+        if (!busy) StreamService.control(this, command)
     }
 
     private fun restartDiscovery() {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.20
+- Foreground stream notification now controls play/pause, seek 10 seconds and stop; MIRA uses a native media session, while Cast retains SDK remote media controls.
+- Keep the selected seekable descriptor open for the full stream, serve independent positional ranges, bind MIRA requests to the chosen local network and use a session-scoped Wi-Fi lock while streaming.
+- Keep the media URL alive across recoverable receiver errors and Cast suspension. No fixed 1–2 minute timeout existed; physical TV reliability still requires device testing.
+
 ## 0.2.19
 - Stream screen matches the selected MIRA palette and light/dark mode; transport controls are accessible icons.
 - Distinguish Cast session startup, suspension, reconnection and media rejection; keep the selected receiver on media-load failure, prefer its LAN interface, normalize media MIME aliases and add receiver network diagnostics.

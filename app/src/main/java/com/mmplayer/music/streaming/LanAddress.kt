@@ -3,6 +3,7 @@ package com.mmplayer.music.streaming
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Network
 import java.net.Inet4Address
 import java.net.InetAddress
 
@@ -35,7 +36,9 @@ private fun ipv4Number(ip: String): Long? {
     return address
 }
 
-internal fun lanAddress(context: Context, receiverIp: String? = null): String? {
+internal data class LanRoute(val network: Network, val candidate: LanCandidate, val wifi: Boolean)
+
+internal fun lanRoute(context: Context, receiverIp: String? = null): LanRoute? {
     val cm = context.getSystemService(ConnectivityManager::class.java)
     val networks = listOfNotNull(cm.activeNetwork) + cm.allNetworks.toList()
     val candidates = networks.distinct().flatMap { network ->
@@ -45,10 +48,11 @@ internal fun lanAddress(context: Context, receiverIp: String? = null): String? {
         cm.getLinkProperties(network)?.linkAddresses.orEmpty().mapNotNull { link ->
             val address = link.address as? Inet4Address ?: return@mapNotNull null
             val host = address.hostAddress ?: return@mapNotNull null
-            LanCandidate(host, link.prefixLength)
+            LanRoute(network, LanCandidate(host, link.prefixLength), caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
         }
     }
-    return selectLanAddress(candidates, receiverIp)
+    val address = selectLanAddress(candidates.map { it.candidate }, receiverIp)
+    return candidates.firstOrNull { it.candidate.address == address }
 }
 
 internal fun isLanIp(ip: String): Boolean {
