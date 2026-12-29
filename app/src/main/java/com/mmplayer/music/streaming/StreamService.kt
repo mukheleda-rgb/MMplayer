@@ -291,8 +291,8 @@ class StreamService : Service() {
                     override fun onStop() = dispatch(source, "stop")
                     override fun onRewind() = dispatch(source, "back")
                     override fun onFastForward() = dispatch(source, "forward")
-                    override fun onCustomAction(action: String?, extras: android.os.Bundle?) {
-                        if (action in setOf("back", "forward", "stop")) dispatch(source, action!!)
+                    override fun onCustomAction(action: String, extras: android.os.Bundle?) {
+                        if (action in setOf("back", "forward", "stop")) dispatch(source, action)
                     }
                 })
                 created.isActive = true
