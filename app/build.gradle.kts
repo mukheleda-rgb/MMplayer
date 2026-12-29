@@ -4,24 +4,66 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 val videoTabsPreview = providers.gradleProperty("mmVideoTabsPreview").orNull == "true"
+val stableSideBySide = providers.gradleProperty("mmStableSideBySide").orNull == "true"
+val unsignedStableArtifact = providers.gradleProperty("mmUnsignedStableArtifact").orNull == "true"
+require(!(videoTabsPreview && stableSideBySide)) { "Select one package variant" }
+
+// Secret values are provided by a trusted release job or by the owner's local
+// environment. Partial configuration is a failure, not a debug-signing fallback.
+val releaseKey = System.getenv("MMPLAYER_RELEASE_KEYSTORE").orEmpty()
+val releaseStorePassword = System.getenv("MMPLAYER_RELEASE_STORE_PASSWORD").orEmpty()
+val releaseKeyAlias = System.getenv("MMPLAYER_RELEASE_KEY_ALIAS").orEmpty()
+val releaseKeyPassword = System.getenv("MMPLAYER_RELEASE_KEY_PASSWORD").orEmpty()
+val releaseSigningFields = listOf(releaseKey, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+require(releaseSigningFields.all { it.isBlank() } || releaseSigningFields.all { it.isNotBlank() }) {
+    "Incomplete private release signing configuration"
+}
+val persistentSigning = releaseSigningFields.all { it.isNotBlank() }
+require(!unsignedStableArtifact || (stableSideBySide && !persistentSigning)) {
+    "Unsigned owner-signing artifact requires the stable package and no signing secrets"
+}
 
 android {
     namespace = "com.mmplayer.music"
     compileSdk = 35
     defaultConfig {
-        applicationId = if (videoTabsPreview) "com.mmplayer.music.preview.toolbar" else "com.mmplayer.music"
-        manifestPlaceholders["appLabel"] = if (videoTabsPreview) "MMplayer Toolbar Preview" else "MIRA"
+        applicationId = when {
+            videoTabsPreview -> "com.mmplayer.music.preview.toolbar"
+            stableSideBySide -> "com.mmplayer.music.stable"
+            else -> "com.mmplayer.music"
+        }
+        manifestPlaceholders["appLabel"] = when {
+            videoTabsPreview -> "MMplayer Toolbar Preview"
+            stableSideBySide -> "MIRA Stable"
+            else -> "MIRA"
+        }
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = if (videoTabsPreview) "0.2.17-preview" else "0.2.17"
+        versionCode = 20
+        versionName = when {
+            videoTabsPreview -> "0.2.18-preview"
+            stableSideBySide -> "0.2.18-stable"
+            else -> "0.2.18"
+        }
+    }
+    signingConfigs {
+        if (persistentSigning) {
+            create("persistentRelease") {
+                storeFile = file(releaseKey)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Testing/sideload only; each CI runner can have a different debug certificate.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the private key this is optimized QA only; CI never delivers
+            // these ephemeral signatures as user-installable stable releases.
+            signingConfig = if (unsignedStableArtifact) null
+                else signingConfigs.getByName(if (persistentSigning) "persistentRelease" else "debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

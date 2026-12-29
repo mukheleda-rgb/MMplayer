@@ -8,9 +8,12 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      stable: ${{ steps.signing.outputs.configured }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,40 +28,154 @@ jobs:
           gradle-version: '8.9'
       - name: Test and build Debug and optimized Release
         run: gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
-      - name: Upload optimized Release APK
+      - name: Upload CI-only optimized standard APK
         uses: actions/upload-artifact@v4
         with:
-          name: MMplayer-release-apk
+          name: MMplayer-ci-standard-optimized-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-      - name: Upload Debug APK for comparison
+      - name: Upload CI-only debug APK for comparison
         uses: actions/upload-artifact@v4
         with:
-          name: MMplayer-debug-apk
+          name: MMplayer-ci-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Build separate video-tabs Preview APK
         run: gradle -PmmVideoTabsPreview=true :app:assembleRelease
-      - name: Upload separate video-tabs Preview APK
+      - name: Upload CI-only video-tabs Preview APK
         uses: actions/upload-artifact@v4
         with:
-          name: MMplayer-video-tabs-preview-apk
+          name: MMplayer-ci-preview-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+      - name: Prepare protected stable signing key
+        id: signing
+        if: github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE_B64: ${{ secrets.MMPLAYER_RELEASE_KEYSTORE_B64 }}
+          MMPLAYER_RELEASE_STORE_PASSWORD: ${{ secrets.MMPLAYER_RELEASE_STORE_PASSWORD }}
+          MMPLAYER_RELEASE_KEY_ALIAS: ${{ secrets.MMPLAYER_RELEASE_KEY_ALIAS }}
+          MMPLAYER_RELEASE_KEY_PASSWORD: ${{ secrets.MMPLAYER_RELEASE_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.MMPLAYER_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          # No production key in git, cache, artifact, or logs. Incomplete
+          # configuration is a hard failure; no misleading release artifacts.
+          if [[ -z "$KEYSTORE_B64$MMPLAYER_RELEASE_STORE_PASSWORD$MMPLAYER_RELEASE_KEY_ALIAS$MMPLAYER_RELEASE_KEY_PASSWORD$EXPECTED_CERT" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Stable signing not provisioned; building CI-only QA packages."
+            exit 0
+          fi
+          for var in KEYSTORE_B64 MMPLAYER_RELEASE_STORE_PASSWORD MMPLAYER_RELEASE_KEY_ALIAS MMPLAYER_RELEASE_KEY_PASSWORD EXPECTED_CERT; do
+            if [[ -z "${!var}" ]]; then
+              echo "::error::Incomplete stable signing secrets ($var missing)."
+              exit 1
+            fi
+          done
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/mmplayer-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" == "4a5f75bf3076b6108cb0453200a7dcc1402a352d97083c9f0eeae56c56915a7d" ]] || { echo "::error::Certificate pin differs from the permanent MIRA Stable key"; exit 1; }
+          actual="$(keytool -exportcert -keystore "$KEYSTORE" -storepass:env MMPLAYER_RELEASE_STORE_PASSWORD -alias "$MMPLAYER_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          [[ "$actual" == "$expected" ]] || { echo "::error::Keystore certificate differs from the pinned stable certificate"; exit 1; }
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: Build optimized side-by-side migration package
+        env:
+          CONFIGURED: ${{ steps.signing.outputs.configured }}
+          MMPLAYER_RELEASE_STORE_PASSWORD: ${{ steps.signing.outputs.configured == 'true' && secrets.MMPLAYER_RELEASE_STORE_PASSWORD || '' }}
+          MMPLAYER_RELEASE_KEY_ALIAS: ${{ steps.signing.outputs.configured == 'true' && secrets.MMPLAYER_RELEASE_KEY_ALIAS || '' }}
+          MMPLAYER_RELEASE_KEY_PASSWORD: ${{ steps.signing.outputs.configured == 'true' && secrets.MMPLAYER_RELEASE_KEY_PASSWORD || '' }}
+          EXPECTED_CERT: ${{ steps.signing.outputs.configured == 'true' && secrets.MMPLAYER_RELEASE_CERT_SHA256 || '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIGURED" == true ]]; then
+            export MMPLAYER_RELEASE_KEYSTORE="$RUNNER_TEMP/mmplayer-release.jks"
+          fi
+          gradle --no-daemon -PmmStableSideBySide=true :app:assembleRelease
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          aapt="$(dirname "$apksigner")/aapt"
+          "$aapt" dump badging "$apk" | grep "^package: name='com.mmplayer.music.stable'"
+          "$apksigner" verify --verbose --print-certs "$apk"
+          if [[ "$CONFIGURED" == true ]]; then
+            cert="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+            expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            [[ "$cert" == "$expected" ]] || { echo "::error::APK signature differs from stable certificate pin"; exit 1; }
+          fi
+          mkdir -p stable-candidate
+          cp "$apk" stable-candidate/app-release.apk
+      - name: Remove private signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mmplayer-release.jks"
+      - name: Upload candidate for emulator tests only
+        uses: actions/upload-artifact@v4
+        with:
+          name: MMplayer-ci-stable-candidate
+          path: stable-candidate/app-release.apk
+          if-no-files-found: error
+          retention-days: 3
+      - name: Prepare unsigned stable APK for owner-controlled local signing
+        if: github.ref == 'refs/heads/main' && steps.signing.outputs.configured != 'true'
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -PmmStableSideBySide=true -PmmUnsignedStableArtifact=true :app:assembleRelease
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$(dirname "$apksigner")/aapt" dump badging "$apk" | grep "^package: name='com.mmplayer.music.stable'"
+          if "$apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "::error::Owner-signing artifact unexpectedly contains an APK signature"
+            exit 1
+          fi
+          mkdir -p unsigned-candidate
+          cp "$apk" unsigned-candidate/app-release-unsigned.apk
+      - name: Upload unsigned candidate for owner signing later (NOT installable)
+        if: github.ref == 'refs/heads/main' && steps.signing.outputs.configured != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MMplayer-ci-unsigned-stable-candidate
+          path: unsigned-candidate/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
   video-tabs-smoke:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 21
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: MMplayer-video-tabs-preview-apk
+          name: MMplayer-ci-preview-apk
           path: preview-apk
       - uses: actions/download-artifact@v4
         with:
-          name: MMplayer-release-apk
+          name: MMplayer-ci-standard-optimized-apk
           path: standard-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: MMplayer-ci-stable-candidate
+          path: stable-apk
+      - name: Find previous verified stable APK
+        if: needs.build.outputs.stable == 'true'
+        id: previous-stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prior="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=MMplayer-stable-apk&per_page=100" | jq -r --arg current "$GITHUB_RUN_ID" '[.artifacts[] | select(.expired == false and (.workflow_run.id | tostring) != $current and .workflow_run.head_branch == "main")] | sort_by(.created_at) | reverse | .[0].workflow_run.id // empty')"
+          if [[ -n "$prior" ]]; then
+            echo "run-id=$prior" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::First verified stable build; previous legacy certificates cannot be updated in place."
+          fi
+      - name: Download previous verified stable APK
+        if: steps.previous-stable.outputs.run-id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: MMplayer-stable-apk
+          run-id: ${{ steps.previous-stable.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: previous-stable
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools emulator system-images;android-35;default;x86_64"
@@ -100,6 +217,28 @@ jobs:
           adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/Movies/MiraSmoke/MMplayer-QA.mp4
           adb shell content query --uri content://media/external/video/media --projection _display_name | grep 'MMplayer-QA.mp4'
           python3 .github/scripts/video-tabs-smoke.py
+      - name: Verify side-by-side package and stable upgrade on emulator
+        run: |
+          set -euo pipefail
+          pkg=com.mmplayer.music.stable
+          if test -f previous-stable/app-release.apk; then
+            adb install --no-streaming -g previous-stable/app-release.apk
+            previous_code="$(adb shell dumpsys package "$pkg" | awk '/versionCode=/ && !seen++ { sub(/.*versionCode=/,""); sub(/ .*/,""); print }' | tr -d '\r')"
+            previous_install="$(adb shell dumpsys package "$pkg" | awk '/firstInstallTime=/ && !seen++ {print}' | tr -d '\r')"
+            adb shell am start -W -n "$pkg/com.mmplayer.music.MainActivity"
+            adb install --no-streaming -r -g stable-apk/app-release.apk
+            current_code="$(adb shell dumpsys package "$pkg" | awk '/versionCode=/ && !seen++ { sub(/.*versionCode=/,""); sub(/ .*/,""); print }' | tr -d '\r')"
+            current_install="$(adb shell dumpsys package "$pkg" | awk '/firstInstallTime=/ && !seen++ {print}' | tr -d '\r')"
+            test -n "$previous_install"
+            test "$current_install" = "$previous_install"
+            test "$current_code" -gt "$previous_code"
+            echo "VERIFIED STABLE UPGRADE: $previous_code -> $current_code; install identity kept"
+          else
+            adb install --no-streaming -g stable-apk/app-release.apk
+          fi
+          adb shell pm path com.mmplayer.music | grep '^package:'
+          adb shell pm path "$pkg" | grep '^package:'
+          python3 .github/scripts/stable-migration-smoke.py
       - name: Save tab bar visual snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -119,3 +258,35 @@ jobs:
         with:
           name: MMplayer-video-tabs-diagnostics
           path: smoke-diagnostics
+  verified-stable:
+    needs: [build, video-tabs-smoke]
+    if: needs.build.outputs.stable == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MMplayer-ci-stable-candidate
+          path: stable-apk
+      - name: Upload verified stable APK for the owner
+        uses: actions/upload-artifact@v4
+        with:
+          name: MMplayer-stable-apk
+          path: stable-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+  owner-signing:
+    needs: [build, video-tabs-smoke]
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.stable != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MMplayer-ci-unsigned-stable-candidate
+          path: unsigned-apk
+      - name: Deliver verified-code unsigned APK for the owner's local signing (NOT installable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: MMplayer-unsigned-stable-for-owner-signing
+          path: unsigned-apk/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 30
