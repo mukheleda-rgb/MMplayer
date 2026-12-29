@@ -1817,6 +1817,7 @@ private fun CassetteDeck(track: Track, th: AppTheme, accent: Color, angle: Float
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: AppTheme, ar: Boolean, playerEffect: String, playerTheme: String, playerBackgroundImage: String, choosePlayerBackground: () -> Unit, clearPlayerBackground: () -> Unit, currentPositionMs: State<Long>, close: () -> Unit, toggle: () -> Unit, next: () -> Unit, previous: () -> Unit, play: (Track) -> Unit, seekTo: (Long) -> Unit, repeatMode: Int, cycleRepeat: () -> Unit, shuffleEnabled: Boolean, toggleShuffle: () -> Unit, openPlayerSettings: () -> Unit, openEqualizer: () -> Unit, animateWaveform: Boolean) {
+    val streamContext = LocalContext.current
     var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }
     val playerBackground = when (playerTheme) {
         "3d" -> Color(0xFF171A22)
@@ -1867,7 +1868,12 @@ private fun FullPlayer(track: Track, queue: List<Track>, playing: Boolean, th: A
     }.padding(horizontal = 20.dp).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(42.dp).height(5.dp).clip(CircleShape).background(Color.Gray)) }
         Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = close) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color.White) }; Text(if (ar) "قيد التشغيل" else "Now playing", color = th.primaryText, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center); TimestampBookmarkButton(track.uri, video = false, ar = ar, durationMs = track.duration,
-            readPositionMs = { currentPositionMs.value }, onSeek = seekTo, enabled = track.duration > 0L, tint = playerAccent) }
+            readPositionMs = { currentPositionMs.value }, onSeek = seekTo, enabled = track.duration > 0L, tint = playerAccent)
+            IconButton(onClick = {
+                if (playing) toggle()
+                streamContext.startActivity(com.mmplayer.music.streaming.StreamActivity.intent(streamContext, track.uri, track.title, false, currentPositionMs.value))
+            }) { Icon(Icons.Rounded.Cast, if (ar) "البث إلى التلفاز" else "Stream to TV", tint = playerAccent) }
+        }
         Spacer(Modifier.weight(0.3f))
         AnimatedContent(targetState = track, transitionSpec = trackTransition(playerEffect), label = "player-carousel") { shownTrack ->
             val carouselIndex = queue.indexOfFirst { it.id == shownTrack.id }.let { if (it < 0) 0 else it }

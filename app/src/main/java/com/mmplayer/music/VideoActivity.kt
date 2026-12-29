@@ -384,6 +384,13 @@ class VideoActivity : ComponentActivity() {
                             }
                         }, enabled = duration > 0L && !busy && !saving, tint = Color.White)
                 }
+                if (floatingPlayback && active != null && pendingResume == null) {
+                    VideoIconButton(Icons.Rounded.Cast, tr("البث إلى التلفاز","Stream to TV"), enabled = !busy && !saving) {
+                        saveResume()
+                        p.pause()
+                        startActivity(com.mmplayer.music.streaming.StreamActivity.intent(this@VideoActivity, active, mediaName(active), !sourceAudio, p.currentPosition))
+                    }
+                }
                 VideoIconButton(Icons.Rounded.FolderOpen,tr("فتح ملف","Open file"),enabled=!busy&&!saving){
                     picker.launch(arrayOf("video/*","audio/*"))
                 }
