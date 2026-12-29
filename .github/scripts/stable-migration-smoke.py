@@ -23,8 +23,16 @@ def adb(*args):
 
 
 def snapshot():
-    adb("shell", "uiautomator", "dump", "/sdcard/mm-migration-window.xml")
-    return ET.fromstring(adb("shell", "cat", "/sdcard/mm-migration-window.xml"))
+    # Android may return success with a null root without overwriting a previous dump.
+    # Remove stale snapshots so picker clicks cannot target the previous activity.
+    for _ in range(4):
+        try:
+            adb("shell", "rm", "-f", "/sdcard/mm-migration-window.xml")
+            adb("shell", "uiautomator", "dump", "/sdcard/mm-migration-window.xml")
+            return ET.fromstring(adb("shell", "cat", "/sdcard/mm-migration-window.xml"))
+        except (ET.ParseError, subprocess.SubprocessError):
+            time.sleep(.5)
+    raise AssertionError("No fresh migration UI snapshot")
 
 
 def matches(node, label):
@@ -55,6 +63,35 @@ def wait_for(*labels):
 def tap(doc, label):
     x, y = max((center(n) for n in doc.iter("node") if matches(n, label)), key=lambda p: p[1])
     adb("shell", "input", "tap", x, y)
+
+
+def open_backup_file():
+    # DocumentsUI's visible title is not clickable; select its enabled
+    # document item root, avoiding the corner preview button and any stale
+    # filename in another activity. Wait for the confirmation in-app.
+    confirmation = "دمج النسخة الاحتياطية؟"
+    action = "استيراد ودمج"
+    for _ in range(8):
+        try:
+            doc = snapshot()
+        except (ET.ParseError, subprocess.SubprocessError):
+            time.sleep(.5)
+            continue
+        if visible(doc, confirmation) and visible(doc, action):
+            return doc
+        items = [
+            n for n in doc.iter("node")
+            if n.get("resource-id", "").endswith(":id/item_root")
+            and n.get("enabled") == "true" and n.get("clickable") == "true"
+            and any(child.get("text") == BACKUP for child in n.iter("node"))
+        ]
+        if items:
+            x, y = center(items[0])
+            adb("shell", "input", "tap", x, y)
+            time.sleep(1)
+        else:
+            time.sleep(.5)
+    return wait_for(confirmation, action)
 
 
 def start(pkg):
@@ -141,8 +178,7 @@ print("OLD PACKAGE EXPORTED ACTUAL VIDEO PLAYLIST AND FAVORITE")
 start(STABLE)
 tap(backup_dialog(), "استيراد نسخة محلية")
 downloads()
-tap(wait_for(BACKUP), BACKUP)
-tap(wait_for("دمج النسخة الاحتياطية؟", "استيراد ودمج"), "استيراد ودمج")
+tap(open_backup_file(), "استيراد ودمج")
 time.sleep(3)
 doc = wait_for(VIDEO)
 tap(doc, VIDEO)
