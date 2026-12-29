@@ -129,7 +129,7 @@ data class Track(val id: Long, val title: String, val artist: String, val uri: U
     val cover: Uri? get() = customCover ?: if (album > 0) Uri.parse("content://media/external/audio/albumart/" + album) else null
 }
 data class AppTheme(val name: String, val accent: Color, val bg: Color, val panel: Color, val second: Color) { val primaryText: Color get() = if (bg == Color(0xFFF3F5F8)) Color(0xFF17202A) else Color.White; val secondaryText: Color get() = if (bg == Color(0xFFF3F5F8)) Color(0xFF5D6875) else Color(0xFFB8C0CC) }
-private val appThemes = listOf(
+internal val appThemes = listOf(
     AppTheme("Midnight Mint", Color(0xFF72E0C0), Color(0xFF10131A), Color(0xFF202733), Color(0xFFB6A0FF)),
     AppTheme("Ocean Blue", Color(0xFF63B8FF), Color(0xFF081522), Color(0xFF14283A), Color(0xFF8BD8FF)),
     AppTheme("Royal Purple", Color(0xFFC3A0FF), Color(0xFF140F20), Color(0xFF261C38), Color(0xFF8D79FF)),
@@ -141,6 +141,9 @@ private val appThemes = listOf(
     AppTheme("Arctic", Color(0xFF8DE8E8), Color(0xFF0B171A), Color(0xFF193034), Color(0xFFB6F5F5)),
     AppTheme("Neon", Color(0xFFB6FF4A), Color(0xFF10140A), Color(0xFF242D16), Color(0xFFE0FF9C))
 )
+
+internal fun appThemeForMode(base: AppTheme, dark: Boolean): AppTheme =
+    if (dark) base else base.copy(bg = Color(0xFFF3F5F8), panel = Color.White, second = Color(0xFF596575))
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: MediaController
@@ -869,7 +872,7 @@ private fun MMApp(tracks: List<Track>, current: Track?, playing: Boolean, player
     }
     val darkMode = when (themeMode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true }
     val baseTheme = appThemes[themeNo]
-    val baseTh = if (darkMode) baseTheme else baseTheme.copy(bg = Color(0xFFF3F5F8), panel = Color.White, second = Color(0xFF596575))
+    val baseTh = appThemeForMode(baseTheme, darkMode)
     // Card transparency is applied only to media/library cards explicitly; keep navigation, settings, dialogs and other app surfaces opaque.
     val th = baseTh
     val primaryText = th.primaryText

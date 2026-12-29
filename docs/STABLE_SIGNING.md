@@ -9,7 +9,7 @@ alone does not solve a key mismatch. The certificate embedded in the APK is publ
 it does not recover its private key. Do not uninstall the old app, clear data, or
 disable Android's signature checks.
 
-The migration package `com.mmplayer.music.stable`, labeled **MIRA Stable**, has a
+The migration package `com.mmplayer.music.stable`, labeled **MIRA** (formerly MIRA Stable in 0.2.18), has a
 different application ID so the original can remain installed. It has the same
 player, library, local MIRA TV streaming and Google Cast features. From the first
 stable install onward, keep **this package ID and the exact same key**. Increase
@@ -20,13 +20,16 @@ the version code for every subsequently distributed release.
 1. Open the original player → Settings → Local backup (النسخ الاحتياطي المحلي).
    Export a local backup to Downloads and check that `MMplayer-backup.json`
    exists and export reports success. Keep this private unencrypted file.
-2. Install only an owner-signed **MIRA Stable** APK alongside the original.
+2. Install only an owner-signed **MIRA** APK alongside the original.
    Never install an artifact marked CI-only or unsigned.
-3. Grant media access. Open the same backup dialog in MIRA Stable and import
+3. Grant media access. Open the same backup dialog in the new MIRA package and import
    the saved JSON, including appearance if desired. Inspect the matched/unmatched
    summary and verify both music and video playlists, favorites, last play,
    and video progress. Media must stay on the device for the records to match.
 4. Keep the original app. Verify the new player first; no deletion is necessary.
+   The launcher name of both packages is now MIRA. Distinguish them using the
+   Android App info version; existing 0.2.18 MIRA Stable installs update directly
+   to MIRA 0.2.19 on the same package and certificate.
 
 The current portable format transfers matching audio/video playlists, favorites,
 play counts/history, recent audio, last audio/Quran references, last audio
@@ -53,7 +56,7 @@ keytool -genkeypair -storetype PKCS12 -keystore "$HOME/mmplayer-stable.p12" \
   -alias mmplayer-stable -keyalg RSA -keysize 3072 -validity 10000
 ```
 
-The existing owner-held permanent MIRA Stable certificate SHA-256 is `4a5f75bf3076b6108cb0453200a7dcc1402a352d97083c9f0eeae56c56915a7d` (public fingerprint). CI pins this identity. Use a strong private passphrase and make a secure encrypted backup. For PKCS12,
+The existing owner-held permanent MIRA certificate SHA-256 is `4a5f75bf3076b6108cb0453200a7dcc1402a352d97083c9f0eeae56c56915a7d` (public fingerprint). CI pins this identity. Use a strong private passphrase and make a secure encrypted backup. For PKCS12,
 the key password is normally the same as the store password. Do not rotate the key
 for ordinary upgrades. Losing it means the stable installed package cannot receive
 an update under Android's normal signing rules.

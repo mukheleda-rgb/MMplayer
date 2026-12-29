@@ -310,3 +310,41 @@ doc = wait_for(found[0])
 tap(doc, found[0])
 wait_for("قيد التشغيل", bookmark)
 print("Timestamp bookmarks are available in the full audio player")
+
+
+# Streaming must inherit the user's regular Ocean Blue palette and expose icon
+# actions by accessible name, not the old tall stack of text buttons.
+tap(wait_for("البث إلى التلفاز"), "البث إلى التلفاز")
+stream_actions = ("العودة للمشغل", "رجوع 10 ثوانٍ", "تشغيل", "إيقاف مؤقت", "تقديم 10 ثوانٍ", "إنهاء البث")
+doc = wait_for("Google Cast / Chromecast", *stream_actions)
+for label in stream_actions:
+    assert any(n.get("content-desc") == label and not n.get("text") for n in doc.iter("node")), label
+# Verify actual palette pixels on the native Compose streaming surface.
+import struct
+raw = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=20)
+width, height, fmt = struct.unpack_from("<III", raw)
+assert fmt in (1, 2), fmt
+offset = len(raw) - width * height * 4
+assert offset in (12, 16)
+from collections import Counter
+sampled = Counter(tuple(raw[i:i+3]) for i in range(offset, len(raw), 4 * 8))
+assert sampled[(8, 21, 34)] > 100, "Streaming background does not match Ocean Blue"
+assert sampled[(20, 40, 58)] > 100, "Streaming cards do not match Ocean Blue"
+for _ in range(5):
+    doc = snapshot()
+    if onscreen(doc, "بث إلى MIRA TV"):
+        break
+    adb("shell", "input", "swipe", 540, 1450, 540, 700, 360)
+else:
+    raise AssertionError("MIRA pairing send icon not visible")
+tap(doc, "بث إلى MIRA TV")
+for _ in range(5):
+    doc = snapshot()
+    if onscreen(doc, "تحقق من عنوان التلفاز والمنفذ والرمز."):
+        break
+    adb("shell", "input", "swipe", 540, 700, 540, 1450, 360)
+else:
+    raise AssertionError("Invalid MIRA pairing was not validated")
+tap(wait_for("العودة للمشغل"), "العودة للمشغل")
+wait_for("قيد التشغيل", bookmark)
+print("Themed native streaming screen, accessible icon actions and MIRA pairing validation passed")

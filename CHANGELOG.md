@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.19
+- Stream screen matches the selected MIRA palette and light/dark mode; transport controls are accessible icons.
+- Distinguish Cast session startup, suspension, reconnection and media rejection; keep the selected receiver on media-load failure, prefer its LAN interface, normalize media MIME aliases and add receiver network diagnostics.
+- Update Cast SDK to 22.0.0 for its published security and notification fixes without changing the local MIRA protocol.
+- Permanent package now displays MIRA and version 0.2.19, with its application ID and signing pin unchanged.
+
 ## 0.2.18
 - Add a permanent side-by-side package for preserving legacy installations and protecting future upgrades.
 - Pin owner-controlled release signing, segregate CI-only artifacts, verify update identity when a stable baseline exists, and verify the existing portable backup in migration QA.
