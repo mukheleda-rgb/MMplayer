@@ -1,6 +1,11 @@
 package com.mmplayer.music
 
 import android.content.ContentUris
+import android.content.Intent
+import android.view.KeyEvent
+import com.mmplayer.music.streaming.StreamSession
+import com.mmplayer.music.streaming.StreamService
+import com.mmplayer.music.streaming.StreamPlayback
 import android.database.Cursor
 import android.net.Uri
 import android.os.Handler
@@ -57,6 +62,33 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val libraryCallback = object : MediaLibrarySession.Callback {
+        @Suppress("DEPRECATION")
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            intent: Intent
+        ): Boolean {
+            // Android may keep the most recently audible local Media3 session
+            // as global media-key target, even when a remote session plays.
+            // While streaming, forward those hardware/system keys to the TV.
+            if (StreamSession.source == null) return false
+            val event = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return false
+            val command = when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK ->
+                    if (StreamSession.playback.value == StreamPlayback.PAUSED) "play" else "pause"
+                KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "back"
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT -> "forward"
+                KeyEvent.KEYCODE_MEDIA_STOP -> "stop"
+                else -> return false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                StreamService.control(this@PlaybackService, command)
+            }
+            return true
+        }
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,

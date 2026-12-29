@@ -282,6 +282,10 @@ class StreamService : Service() {
             val media = session ?: MediaSession(this, "MIRA TV stream").also { created ->
                 session = created
                 created.setSessionActivity(openIntent(source))
+                // Tell Android this is remote playback, not a competing local audio player.
+                // The MIRA control protocol does not expose receiver volume, so use a fixed provider.
+                created.setPlaybackToRemote(object : android.media.VolumeProvider(
+                    android.media.VolumeProvider.VOLUME_CONTROL_FIXED, 1, 1) {})
                 created.setMetadata(MediaMetadata.Builder()
                     .putString(MediaMetadata.METADATA_KEY_TITLE, source.title)
                     .putString(MediaMetadata.METADATA_KEY_ARTIST, "MIRA TV").build())

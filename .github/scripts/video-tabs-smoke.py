@@ -457,9 +457,49 @@ try:
     # Leaving the Activity must not close the source; the OS media session
     # dispatches commands while the activity is no longer foreground.
     adb("shell", "input", "keyevent", 3)
-    time.sleep(.7)
-    adb("shell", "cmd", "media_session", "dispatch", "pause")
+    # Reproduce the reported 1–2 minute cutoff with the screen off.
+    # This checks actual foreground session/control survival, not TV decoding.
+    adb("shell", "input", "keyevent", 26)
+    time.sleep(130)
+    assert "MIRA TV stream" in adb("shell", "dumpsys", "media_session"), "Remote media session lost while screen off"
+    adb("shell", "input", "keyevent", 26)
+    adb("shell", "input", "keyevent", 82)
+    # Prefer the actual visible SystemUI notification button. Some emulator
+    # SystemUI variants show only the Quick Settings media carousel.
+    clicked_notification = False
+    for shade in ("expand-notifications", "expand-settings"):
+        adb("shell", "cmd", "statusbar", shade)
+        time.sleep(.8)
+        doc = stream_snapshot()
+        candidates = []
+        for label in ("Pause", "إيقاف مؤقت", "Pause playback"):
+            bounds = actionable_bounds(doc, label)
+            if bounds:
+                x1, y1, x2, y2 = bounds
+                if x2 > x1 and 0 < y1 < y2 < 1794:
+                    candidates.append(bounds)
+        if len(candidates) == 1:
+            Path("nav-style-screenshots").mkdir(exist_ok=True)
+            Path("nav-style-screenshots/stream-notification.png").write_bytes(
+                subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=20))
+            x1, y1, x2, y2 = candidates[0]
+            adb("shell", "input", "tap", (x1+x2)//2, (y1+y2)//2)
+            for _ in range(10):
+                if "pause" in received_commands:
+                    clicked_notification = True
+                    break
+                time.sleep(.5)
+            if clicked_notification:
+                print("Actual SystemUI notification Pause button reached MIRA receiver")
+                break
+    adb("shell", "cmd", "statusbar", "collapse")
+    if not clicked_notification:
+        print("SystemUI Pause button not identifiable; verifying actual media-key dispatch instead")
+        adb("shell", "cmd", "media_session", "dispatch", "pause")
     wait_command("pause")
+    print("Foreground stream survived 130 seconds screen-off/background")
+    # The global media keys must also reach the remote stream, even if Android
+    # dispatches them to the earlier paused Media3 session.
     adb("shell", "cmd", "media_session", "dispatch", "play")
     wait_command("play")
     adb("shell", "cmd", "media_session", "dispatch", "rewind")
