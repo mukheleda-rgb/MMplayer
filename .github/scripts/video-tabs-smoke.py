@@ -330,19 +330,52 @@ from collections import Counter
 sampled = Counter(tuple(raw[i:i+3]) for i in range(offset, len(raw), 4 * 8))
 assert sampled[(8, 21, 34)] > 100, "Streaming background does not match Ocean Blue"
 assert sampled[(20, 40, 58)] > 100, "Streaming cards do not match Ocean Blue"
-for _ in range(5):
-    doc = snapshot()
-    if onscreen(doc, "بث إلى MIRA TV"):
-        break
+# The send icon may initially be clipped by the vertical viewport. Target
+# fresh bounds, then assert the inline form error using a fresh snapshot.
+def stream_snapshot():
+    for _ in range(5):
+        try:
+            adb("shell", "rm", "-f", "/sdcard/mm-tabs-window.xml")
+            return snapshot()
+        except (ET.ParseError, subprocess.SubprocessError):
+            time.sleep(.5)
+    raise AssertionError("No fresh streaming UI snapshot")
+
+send_mira = "بث إلى MIRA TV"
+def actionable_bounds(doc, label):
+    parents = {child: parent for parent in doc.iter() for child in parent}
+    for node in doc.iter("node"):
+        if not matches(node, label):
+            continue
+        while node is not None:
+            if node.get("clickable") == "true" and node.get("enabled") == "true":
+                bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+                if len(bounds) == 4:
+                    return bounds
+            node = parents.get(node)
+    return None
+
+for _ in range(6):
+    doc = stream_snapshot()
+    bounds = actionable_bounds(doc, send_mira)
+    if bounds:
+        x1, y1, x2, y2 = bounds
+        # Emulator: 1080 x 1920; the Android navigation bar starts at y=1794.
+        # Ensure the ENTIRE interactive icon area is above it.
+        if 100 < y1 < y2 <= 1794 and x1 < x2:
+            x, y = (x1 + x2) // 2, (y1 + y2) // 2
+            break
     adb("shell", "input", "swipe", 540, 1450, 540, 700, 360)
 else:
     raise AssertionError("MIRA pairing send icon not visible")
-tap(doc, "بث إلى MIRA TV")
-for _ in range(5):
-    doc = snapshot()
-    if onscreen(doc, "تحقق من عنوان التلفاز والمنفذ والرمز."):
+adb("shell", "input", "tap", x, y)
+validation = "تحقق من عنوان التلفاز والمنفذ والرمز."
+for _ in range(8):
+    doc = stream_snapshot()
+    if onscreen(doc, validation):
         break
-    adb("shell", "input", "swipe", 540, 700, 540, 1450, 360)
+    # The inline validation may be above the bottom fields after layout changes.
+    adb("shell", "input", "swipe", 540, 850, 540, 1150, 360)
 else:
     raise AssertionError("Invalid MIRA pairing was not validated")
 tap(wait_for("العودة للمشغل"), "العودة للمشغل")

@@ -65,6 +65,7 @@ class StreamActivity : AppCompatActivity() {
     private var castAvailable by mutableStateOf(false)
     private var busy by mutableStateOf(false)
     private var discoveryStatus by mutableStateOf("")
+    private var miraStatus by mutableStateOf("")
     private val devices = mutableStateListOf<MiraDevice>()
     private var nsd: NsdManager? = null
     private var listener: NsdManager.DiscoveryListener? = null
@@ -227,7 +228,10 @@ class StreamActivity : AppCompatActivity() {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
-                Column(Modifier.fillMaxSize().background(th.bg)) {
+                // Android 15 forces edge-to-edge; keep every button out of
+                // the system navigation/status bars and above the keyboard.
+                Column(Modifier.fillMaxSize().background(th.bg)
+                    .windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -330,6 +334,9 @@ class StreamActivity : AppCompatActivity() {
                                         port = device.port.toString()
                                     }
                                 }
+                            }
+                            if (miraStatus.isNotBlank()) {
+                                Text(miraStatus, color = th.secondaryText, style = MaterialTheme.typography.bodyMedium)
                             }
                             OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(),
                                 label = { Text(tr("عنوان IP للتلفاز", "TV IPv4 address")) },
@@ -452,11 +459,12 @@ class StreamActivity : AppCompatActivity() {
         val code = pin.trim()
         if (!isLanIp(ip) || targetPort == null || targetPort !in 1024..65535 ||
             !code.matches(Regex("""\d{6}"""))) {
-            status = tr("تحقق من عنوان التلفاز والمنفذ والرمز.", "Check the TV IP, port and pairing code.")
+            miraStatus = tr("تحقق من عنوان التلفاز والمنفذ والرمز.", "Check the TV IP, port and pairing code.")
             return
         }
         busy = true
-        status = tr("جارٍ الاتصال بالتلفاز…", "Connecting to TV…")
+        miraStatus = tr("جارٍ الاتصال بالتلفاز…", "Connecting to TV…")
+        status = miraStatus
         lifecycleScope.launch {
             try {
                 val source = openSource(ip, restrictPeer = true)
@@ -465,14 +473,16 @@ class StreamActivity : AppCompatActivity() {
                         .put("title", title.take(200)).put("mime", source.mime).put("position", position))
                 }
                 StreamSession.target = MiraTarget(ip, targetPort, response.getString("token"))
-                status = tr("تم إرسال الملف إلى MIRA TV.", "Media sent to MIRA TV.")
+                miraStatus = tr("تم إرسال الملف إلى MIRA TV.", "Media sent to MIRA TV.")
+                status = miraStatus
             } catch (error: CancellationException) {
                 StreamSession.stop(this@StreamActivity, disconnectCast = false)
                 throw error
             } catch (error: Exception) {
                 Log.w(TAG, "MIRA load failed", error)
                 StreamSession.stop(this@StreamActivity, disconnectCast = false)
-                status = tr("تعذر البث: ", "Streaming failed: ") + (error.localizedMessage ?: "")
+                miraStatus = tr("تعذر البث: ", "Streaming failed: ") + (error.localizedMessage ?: "")
+                status = miraStatus
             } finally {
                 busy = false
             }
